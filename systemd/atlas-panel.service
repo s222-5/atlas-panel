@@ -1,0 +1,28 @@
+[Unit]
+Description=Atlas Panel — web management panel (unprivileged)
+After=network.target
+
+[Service]
+Type=simple
+User=atlas-panel
+Group=atlas-panel
+WorkingDirectory=/var/lib/atlas-panel
+Environment=ATLAS_DATA_DIR=/var/lib/atlas-panel
+Environment=ATLAS_SOCKET_PATH=/var/run/atlas-panel/atlas-panel.sock
+ExecStart=/usr/local/bin/atlas-panel
+Restart=on-failure
+RestartSec=2
+UMask=0077
+
+# Hardening: the panel only writes inside its data directory (db, TLS,
+# undo blobs, ipc.key). It never runs privileged operations itself —
+# state changes go through the root helper over the signed IPC socket.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+RestrictSUIDSGID=true
+ReadWritePaths=/var/lib/atlas-panel
+
+[Install]
+WantedBy=multi-user.target

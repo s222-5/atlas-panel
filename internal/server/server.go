@@ -1,0 +1,185 @@
+// Package server implements the unprivileged panel process: HTTPS serving,
+// authentication endpoints, session/CSRF middleware and static UI delivery
+// (design doc §4, panel process).
+package server
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"log"
+	"net"
+	"net/http"
+	"time"
+
+	"github.com/atlas-panel/atlas/internal/audit"
+	"github.com/atlas-panel/atlas/internal/auth"
+	"github.com/atlas-panel/atlas/internal/config"
+	"github.com/atlas-panel/atlas/internal/db"
+	"github.com/atlas-panel/atlas/internal/ipc"
+	"github.com/atlas-panel/atlas/internal/models"
+	"github.com/atlas-panel/atlas/internal/rootmode"
+	"github.com/atlas-panel/atlas/internal/undo"
+)
+
+// Cookie names.
+const (
+	sessionCookie = "atlas_session"
+	csrfCookie    = "atlas_csrf"
+	csrfHeader    = "X-CSRF-Token"
+)
+
+// maxJSONBody caps request bodies on API endpoints.
+const maxJSONBody = 64 << 10 // 64 KiB
+
+// Options configures the panel server. The first five fields are required;
+// Root, IPC, Undo and Static are optional and degrade gracefully when nil.
+type Options struct {
+	Cfg      *config.Config
+	Store    *db.Store
+	Sessions *auth.SessionManager
+	Setup    *auth.SetupManager
+	Audit    *audit.Logger
+	Root     *rootmode.Manager
+	IPC      *ipc.Client
+	Undo     *undo.Engine
+	Static   fs.FS
+}
+
+// Server is the panel HTTP(S) server.
+type Server struct {
+	opts    Options
+	mux     *http.ServeMux
+	limiter *loginLimiter
+
+	// dummyHash/dummySalt let us run the full password KDF for unknown users
+	// so response timing does not reveal whether an account exists.
+	dummyHash string
+	dummySalt string
+}
+
+// New builds the server and all its routes.
+func New(opts Options) (*Server, error) {
+	if opts.Cfg == nil || opts.Store == nil || opts.Sessions == nil ||
+		opts.Setup == nil || opts.Audit == nil {
+		return nil, errors.New("server: required options missing")
+	}
+
+	dummyHash, dummySalt, err := auth.HashPassword("timing-equalizer-not-a-real-password")
+	if err != nil {
+		return nil, err
+	}
+
+	s := &Server{
+		opts:      opts,
+		limiter:   newLoginLimiter(5, 15*time.Minute, 15*time.Minute),
+		dummyHash: dummyHash,
+		dummySalt: dummySalt,
+	}
+	s.routes()
+	return s, nil
+}
+
+// routes registers every endpoint on the internal mux.
+func (s *Server) routes() {
+	mux := http.NewServeMux()
+	s.mux = mux
+
+	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	})
+
+	// Setup (first run).
+	mux.HandleFunc("GET /api/setup/status", s.handleSetupStatus)
+	mux.Handle("POST /api/setup", s.csrf(http.HandlerFunc(s.handleSetup)))
+
+	// Login / logout / identity.
+	mux.Handle("POST /api/login", s.csrf(http.HandlerFunc(s.handleLogin)))
+	mux.Handle("POST /api/logout", s.withAuth(s.csrf(http.HandlerFunc(s.handleLogout))))
+	mux.Handle("GET /api/me", s.withAuth(http.HandlerFunc(s.handleMe)))
+
+	// Root mode (design doc §7): sudo-like re-authentication.
+	mux.Handle("POST /api/root/start", s.withAuth(s.csrf(http.HandlerFunc(s.handleRootStart))))
+	mux.Handle("POST /api/root/end", s.withAuth(s.csrf(http.HandlerFunc(s.handleRootEnd))))
+
+	// Services (design doc §8.4).
+	mux.Handle("GET /api/services", s.withAuth(http.HandlerFunc(s.handleServiceList)))
+	mux.Handle("POST /api/services/action", s.withAuth(s.csrf(http.HandlerFunc(s.handleServiceAction))))
+
+	// Static UI (embedded).
+	if s.opts.Static != nil {
+		mux.HandleFunc("GET /{$}", s.handleIndex)
+		for _, dir := range []string{"css", "js", "locales"} {
+			prefix := "/" + dir + "/"
+			sub, err := fs.Sub(s.opts.Static, dir)
+			if err != nil {
+				continue
+			}
+			mux.Handle("GET "+prefix+"{path...}",
+				http.StripPrefix(prefix, http.FileServer(http.FS(sub))))
+		}
+	}
+}
+
+// Handler returns the full middleware-wrapped handler.
+func (s *Server) Handler() http.Handler {
+	return s.secureHeaders(s.ensureCSRF(s.mux))
+}
+
+// auditLog writes an audit entry, logging (but not propagating) failures.
+func (s *Server) auditLog(r *http.Request, ev audit.LogEntry) {
+	ev.IPAddress = clientIP(r)
+	if _, err := s.opts.Audit.Log(ev); err != nil {
+		log.Printf("server: audit write failed (%s): %v", ev.EventCode, err)
+	}
+}
+
+// userFromContext returns the authenticated session stored by withAuth.
+func userFromContext(r *http.Request) *models.Session {
+	sess, _ := r.Context().Value(sessionCtxKey{}).(*models.Session)
+	return sess
+}
+
+type sessionCtxKey struct{}
+
+// Run serves HTTPS until ctx is cancelled, then shuts down gracefully.
+func (s *Server) Run(ctx context.Context) error {
+	cert, key, err := ensureTLS(s.opts.Cfg.TLSCertFile, s.opts.Cfg.TLSKeyFile, s.opts.Cfg.DataDir)
+	if err != nil {
+		return err
+	}
+
+	srv := &http.Server{
+		Addr:              s.opts.Cfg.ListenAddr,
+		Handler:           s.Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       60 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+
+	ln, err := net.Listen("tcp", s.opts.Cfg.ListenAddr)
+	if err != nil {
+		return err
+	}
+
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- srv.ServeTLS(ln, cert, key)
+	}()
+	log.Printf("panel: listening on https://%s", displayAddr(s.opts.Cfg.ListenAddr))
+
+	select {
+	case <-ctx.Done():
+		shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(shutCtx)
+		<-errCh
+		return nil
+	case err := <-errCh:
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+		return nil
+	}
+}

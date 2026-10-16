@@ -1,0 +1,19 @@
+[Unit]
+Description=Atlas Panel root helper — typed IPC endpoint for the panel
+# The panel owns the data directory and creates ipc.key first; the helper
+# exits non-zero until it exists and systemd retries (Restart=on-failure).
+Requires=atlas-panel.service
+After=atlas-panel.service
+
+[Service]
+Type=simple
+# Root by design: executes signed systemctl requests and owns the IPC
+# socket under /var/run (design doc §4 — the panel never runs as root).
+ExecStart=/usr/local/bin/atlas-panel helper
+Environment=ATLAS_DATA_DIR=/var/lib/atlas-panel
+Environment=ATLAS_SOCKET_PATH=/var/run/atlas-panel/atlas-panel.sock
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

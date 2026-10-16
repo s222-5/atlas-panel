@@ -1,0 +1,35 @@
+# Atlas Panel — örnek yapılandırma (config.example.yaml)
+#
+# Kullanım:  cp config.example.yaml /etc/atlas-panel/config.yaml
+# Tüm anahtarlar opsiyoneldir; ATLAS_* ortam değişkenleri bu dosyayı ezer.
+# Arama sırası (Linux): /etc/atlas-panel/config.yaml, /etc/atlas-panel/config.yml,
+# ./config.yaml, ./config.yml
+
+# Panelin dinleme adresi (HTTPS).
+listen_addr: ":2024"
+
+# TLS — boş bırakılırsa self-signed sertifika otomatik üretilir.
+# tls_cert_file: "/etc/atlas-panel/tls/cert.pem"
+# tls_key_file: "/etc/atlas-panel/tls/key.pem"
+
+# Yollar.
+data_dir: "/var/lib/atlas-panel"
+# setgid dizin: root helper'ın 0660 socket'i panel grubunu devralır (install.sh).
+socket_path: "/var/run/atlas-panel/atlas-panel.sock"
+
+# Oturumlar.
+session_lifetime: 12h
+inactivity_timeout: 30m
+
+# Root modu varsayılan süresi.
+root_mode_default_duration: 10m
+
+# Geri alma motoru.
+undo_retention_days: 7
+undo_max_size_bytes: 5368709120   # 5 GB
+
+# Günlük seviyesi: debug, info, warn, error
+log_level: "info"
+
+# Arayüz dili: en, tr
+language: "en"

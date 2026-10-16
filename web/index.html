@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Atlas Panel</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <header class="bar">
+    <span class="logo">Atlas</span>
+    <nav id="nav" hidden>
+      <button type="button" class="nav-btn active" data-view="dashboard" data-i18n="nav.dashboard">Dashboard</button>
+      <button type="button" class="nav-btn" data-view="services" data-i18n="nav.services">Services</button>
+    </nav>
+    <span id="who" class="who"></span>
+  </header>
+
+  <main id="app">
+    <section id="view-setup" class="card" hidden>
+      <h1 data-i18n="setup.title">First-time setup</h1>
+      <p class="hint" data-i18n="setup.hint"></p>
+      <form id="setup-form">
+        <label><span data-i18n="setup.token">Setup token</span>
+          <input name="token" required autocomplete="off" spellcheck="false"></label>
+        <label><span data-i18n="setup.username">Username</span>
+          <input name="username" required minlength="3" autocomplete="username"></label>
+        <label><span data-i18n="setup.password">Password</span>
+          <input name="password" type="password" required minlength="12" autocomplete="new-password"></label>
+        <button type="submit" data-i18n="setup.submit">Create superuser</button>
+      </form>
+      <p class="error" id="setup-error" hidden></p>
+    </section>
+
+    <section id="view-login" class="card" hidden>
+      <h1 data-i18n="login.title">Sign in</h1>
+      <form id="login-form">
+        <label><span data-i18n="login.username">Username</span>
+          <input name="username" required autocomplete="username"></label>
+        <label><span data-i18n="login.password">Password</span>
+          <input name="password" type="password" required autocomplete="current-password"></label>
+        <label id="totp-row" hidden><span data-i18n="login.totp">2FA code</span>
+          <input name="totp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}"></label>
+        <button type="submit" data-i18n="login.submit">Sign in</button>
+      </form>
+      <p class="error" id="login-error" hidden></p>
+    </section>
+
+    <section id="view-dashboard" class="card" hidden>
+      <h1 data-i18n="dash.title">Dashboard</h1>
+      <p><span data-i18n="dash.user">Signed in as</span>
+        <strong id="dash-user"></strong> · <span id="dash-role"></span></p>
+      <p id="dash-root" class="root-active" hidden></p>
+      <div class="root-controls">
+        <button id="btn-root-show" hidden data-i18n="root.enable">Enable root mode</button>
+        <button id="btn-root-end" hidden data-i18n="root.end">End root mode now</button>
+        <form id="root-form" hidden>
+          <label><span data-i18n="root.password">Password</span>
+            <input name="password" type="password" required autocomplete="current-password"></label>
+          <label id="root-totp-row" hidden><span data-i18n="root.totp">2FA code</span>
+            <input name="totp" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code"></label>
+          <button type="submit" data-i18n="root.start">Start root mode</button>
+        </form>
+        <p class="error" id="root-error" hidden></p>
+      </div>
+      <p class="hint" data-i18n="dash.hint"></p>
+      <button id="logout" data-i18n="common.logout">Sign out</button>
+    </section>
+
+    <section id="view-services" class="card wide" hidden>
+      <h1 data-i18n="services.title">Services</h1>
+      <p class="hint" data-i18n="services.hint"></p>
+      <p id="services-root-warning" class="root-warning" data-i18n="root.required" hidden></p>
+      <div class="toolbar">
+        <button id="services-refresh" data-i18n="services.refresh">Refresh</button>
+      </div>
+      <div id="services-list" class="services-list"></div>
+      <p class="error" id="services-error" hidden></p>
+    </section>
+  </main>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

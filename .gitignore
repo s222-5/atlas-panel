@@ -1,0 +1,24 @@
+# Build outputs
+/dist/
+/atlas-panel
+
+# Runtime data & secrets (ipc.key, TLS, socket, JSON/SQLite store)
+/data/
+ipc.key
+*.sock
+*.pem
+*.key
+
+# Local per-host configuration (example stays tracked)
+/config.yaml
+/config.yml
+
+# Test artifacts
+coverage.out
+*.test
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
