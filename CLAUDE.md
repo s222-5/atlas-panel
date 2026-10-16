@@ -82,14 +82,32 @@ node --check /tmp/app-check.mjs   # app.js için (web/js/app.js'i .mjs kopyala)
   dashboard'da root-mode geri sayım/başlat/bitir, en+tr anahtarları,
   `web/embed_test.go` (locale paritesi + `data-i18n` + `t()` kapsaması).
 
-### ⬜ Step 2 SIRADA (test altyapısı + depo dosyaları)
+### ✅ Step 2 TAMAM (gofmt + vet + test + race ile doğrulanmış)
 
-- [ ] `internal/{audit,auth,db,undo,rootmode,config}` için testler
-- [ ] `go test -race ./...` tam koşu
-- [ ] README (Türkçe)
-- [ ] `.gitignore` (+ `git init` gerekli — depo henüz version control altında değil)
-- [ ] `scripts/build.sh`, `scripts/install.sh`
-- [ ] systemd birimleri: `atlas-panel.service`, `atlas-panel-helper.service`
+- [x] `internal/{audit,auth,db,undo,rootmode,config}` için testler
+      (`undo` Step 1'de vardı; ayrıca `ipc.LoadKey` testi eklendi)
+- [x] `go test -race ./...` tam koşu temiz
+- [x] README (Türkçe) + `config.example.yaml`
+- [x] `.gitignore` + `git init` + ilk commit (`main`; yerel kimlik:
+      Atlas Panel Dev <atlas-panel@localhost>)
+- [x] `scripts/build.sh`, `scripts/install.sh` (root zorunlu, Linux-only)
+- [x] systemd birimleri: `atlas-panel.service` (harden'lı, atlas-panel
+      kullanıcısı), `atlas-panel-helper.service` (root, Requires+After panel;
+      setgid socket dizini `/var/run/atlas-panel` install.sh ile yaratılır)
+
+Step 2 testlerinin yakalayıp düzelttiği production hataları:
+
+- `audit.VerifyRange` zincir ortasından başlayınca **panic + yanlış GENESIS
+  karşılaştırması** → ilk girişin PrevHash'i store'daki gerçek öncüsüyle
+  kontrol ediliyor; hata mesajları `trunc16` ile kısa girdiye karşı güvenli.
+- Helper artık `ipc.LoadKey` (salt-okunur) kullanır: önce başlarsa anahtarı
+  root olarak yaratıp zayıf yetkili paneli kilitleyemez; key yokken hata ile
+  çıkar, systemd `Restart=on-failure` panel anahtarı yazana kadar dener.
+- `ValidateTOTP` yapıştırılan koddaki baş/son boşlukları trim eder.
+
+Kurulum düzeni notu: socket `/var/run/atlas-panel/atlas-panel.sock`
+(setgid, root:atlas-panel 2770) — helper 0660 socket'i panel grubunu devralır;
+her iki birimde de `ATLAS_SOCKET_PATH` aynı kalmalı.
 
 ### ⬜ Step 3 (doküman hizası + kalıcılık)
 
