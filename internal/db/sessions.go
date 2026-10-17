@@ -1,0 +1,204 @@
+package db
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/atlas-panel/atlas/internal/models"
+)
+
+const sessionColumns = `id, user_id, token, ip_address, user_agent,
+	created_at, expires_at, last_activity_at`
+
+func scanSession(sc rowScanner) (models.Session, error) {
+	var se models.Session
+	var created, expires, active string
+	err := sc.Scan(&se.ID, &se.UserID, &se.Token, &se.IPAddress,
+		&se.UserAgent, &created, &expires, &active)
+	if err != nil {
+		return se, err
+	}
+	se.CreatedAt = parseTime(created)
+	se.ExpiresAt = parseTime(expires)
+	se.LastActivityAt = parseTime(active)
+	return se, nil
+}
+
+func insertSession(ex execer, se models.Session) error {
+	_, err := ex.Exec(`INSERT INTO sessions (`+sessionColumns+`) VALUES (?,?,?,?,?,?,?,?)`,
+		se.ID, se.UserID, se.Token, se.IPAddress, se.UserAgent,
+		fmtTime(se.CreatedAt), fmtTime(se.ExpiresAt), fmtTime(se.LastActivityAt))
+	return err
+}
+
+func (s *Store) CreateSession(se models.Session) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if err := insertSession(s.db, se); err != nil {
+		return fmt.Errorf("db: create session: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) GetSession(token string) (*models.Session, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	se, err := scanSession(s.db.QueryRow(`SELECT `+sessionColumns+` FROM sessions WHERE token = ?`, token))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("db: get session: %w", err)
+	}
+	return &se, nil
+}
+
+func (s *Store) UpdateSession(se models.Session) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	ok, err := affected(s.db.Exec(`UPDATE sessions SET user_id = ?, token = ?,
+		ip_address = ?, user_agent = ?, created_at = ?, expires_at = ?,
+		last_activity_at = ? WHERE id = ?`,
+		se.UserID, se.Token, se.IPAddress, se.UserAgent,
+		fmtTime(se.CreatedAt), fmtTime(se.ExpiresAt),
+		fmtTime(se.LastActivityAt), se.ID))
+	if err != nil {
+		return fmt.Errorf("db: update session: %w", err)
+	}
+	if !ok {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *Store) DeleteSession(token string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	ok, err := affected(s.db.Exec(`DELETE FROM sessions WHERE token = ?`, token))
+	if err != nil {
+		return fmt.Errorf("db: delete session: %w", err)
+	}
+	if !ok {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// DeleteUserSessions removes every session belonging to userID and returns
+// how many were removed (used by the CLI rescue flow).
+func (s *Store) DeleteUserSessions(userID string) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	res, err := s.db.Exec(`DELETE FROM sessions WHERE user_id = ?`, userID)
+	if err != nil {
+		return 0, fmt.Errorf("db: delete user sessions: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("db: delete user sessions: %w", err)
+	}
+	return int(n), nil
+}
+
+func (s *Store) CleanExpiredSessions() (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	res, err := s.db.Exec(`DELETE FROM sessions WHERE expires_at < ?`, fmtTime(time.Now()))
+	if err != nil {
+		return 0, fmt.Errorf("db: clean sessions: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("db: clean sessions: %w", err)
+	}
+	return int(n), nil
+}
+
+// ---------------------------------------------------------------------------
+// Root Sessions
+// ---------------------------------------------------------------------------
+
+const rootColumns = `id, user_id, session_id, started_at, expires_at, active`
+
+func scanRoot(sc rowScanner) (models.RootSession, error) {
+	var rs models.RootSession
+	var started, expires string
+	var active int
+	err := sc.Scan(&rs.ID, &rs.UserID, &rs.SessionID, &started, &expires, &active)
+	if err != nil {
+		return rs, err
+	}
+	rs.StartedAt = parseTime(started)
+	rs.ExpiresAt = parseTime(expires)
+	rs.Active = active != 0
+	return rs, nil
+}
+
+func insertRoot(ex execer, rs models.RootSession) error {
+	_, err := ex.Exec(`INSERT INTO root_sessions (`+rootColumns+`) VALUES (?,?,?,?,?,?)`,
+		rs.ID, rs.UserID, rs.SessionID,
+		fmtTime(rs.StartedAt), fmtTime(rs.ExpiresAt), btoi(rs.Active))
+	return err
+}
+
+func (s *Store) CreateRootSession(rs models.RootSession) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if err := insertRoot(s.db, rs); err != nil {
+		return fmt.Errorf("db: create root session: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) GetActiveRootSession(userID string) (*models.RootSession, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	rs, err := scanRoot(s.db.QueryRow(`SELECT `+rootColumns+`
+		FROM root_sessions WHERE user_id = ? AND active = 1 AND expires_at > ?
+		ORDER BY rowid LIMIT 1`, userID, fmtTime(time.Now())))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("db: get root session: %w", err)
+	}
+	return &rs, nil
+}
+
+func (s *Store) EndRootSession(userID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	ok, err := affected(s.db.Exec(`UPDATE root_sessions SET active = 0 WHERE rowid = (
+		SELECT rowid FROM root_sessions WHERE user_id = ? AND active = 1
+		ORDER BY rowid LIMIT 1)`, userID))
+	if err != nil {
+		return fmt.Errorf("db: end root session: %w", err)
+	}
+	if !ok {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *Store) CleanExpiredRootSessions() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	_, err := s.db.Exec(`UPDATE root_sessions SET active = 0
+		WHERE active = 1 AND expires_at < ?`, fmtTime(time.Now()))
+	if err != nil {
+		return fmt.Errorf("db: clean root sessions: %w", err)
+	}
+	return nil
+}

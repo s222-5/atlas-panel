@@ -1,5 +1,6 @@
-// Package auth provides password hashing, TOTP, session management, and
-// first-time setup for Atlas Panel. Pure Go stdlib — no external deps.
+// Package auth provides password hashing (argon2id, PBKDF2 legacy), TOTP,
+// session management, and first-time setup for Atlas Panel.
+// Only external dependency: golang.org/x/crypto (argon2).
 package auth
 
 import (
@@ -15,12 +16,17 @@ import (
 	"fmt"
 	"math/big"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
+
+	"golang.org/x/crypto/argon2"
 )
 
 // ---------------------------------------------------------------------------
-// PBKDF2-HMAC-SHA256 (RFC 2898)
+// PBKDF2-HMAC-SHA256 (RFC 2898) — legacy hashes from pre-argon2id releases.
+// New hashes use argon2id (next section); VerifyPassword dispatches on the
+// stored format and the login flow rehashes legacy hashes on success.
 // ---------------------------------------------------------------------------
 
 const (
@@ -75,9 +81,14 @@ func HashPassword(password string) (hash, salt string, err error) {
 		nil
 }
 
-// VerifyPassword checks a password against a stored hash and salt.
-// Uses constant-time comparison to prevent timing attacks.
+// VerifyPassword checks a password against a stored hash. argon2id PHC
+// strings carry their own salt and parameters; anything else is treated as
+// a legacy PBKDF2 hash verified against the stored salt. Both paths compare
+// in constant time to prevent timing attacks.
 func VerifyPassword(password, hash, salt string) bool {
+	if IsArgon2id(hash) {
+		return verifyArgon2id(password, hash)
+	}
 	saltBytes, err := base64.StdEncoding.DecodeString(salt)
 	if err != nil {
 		return false
@@ -88,6 +99,111 @@ func VerifyPassword(password, hash, salt string) bool {
 	}
 	dk := pbkdf2([]byte(password), saltBytes, pbkdf2Iterations, pbkdf2KeyLen)
 	return subtle.ConstantTimeCompare(dk, expected) == 1
+}
+
+// ---------------------------------------------------------------------------
+// Argon2id (RFC 9106) — primary KDF, PHC string encoding
+// ---------------------------------------------------------------------------
+
+const (
+	argon2Time    uint32 = 3         // passes (t)
+	argon2Memory  uint32 = 64 * 1024 // memory in KiB (m) = 64 MiB
+	argon2Threads uint32 = 4         // parallelism (p)
+	argon2KeyLen         = 32        // bytes
+	argon2SaltLen        = 16        // bytes
+)
+
+// HashPasswordArgon2id derives an argon2id key for the password with a fresh
+// random salt and encodes the result as a PHC string:
+//
+//	$argon2id$v=19$m=65536,t=3,p=4$<b64salt>$<b64hash>
+//
+// (base64 without padding). Salt and parameters travel inside the string, so
+// the user record needs no separate salt field.
+func HashPasswordArgon2id(password string) (string, error) {
+	salt := make([]byte, argon2SaltLen)
+	if _, err := rand.Read(salt); err != nil {
+		return "", fmt.Errorf("auth: generate salt: %w", err)
+	}
+	return encodeArgon2idPHC([]byte(password), salt, argon2Time, argon2Memory, argon2Threads), nil
+}
+
+// encodeArgon2idPHC computes the PHC encoding of an argon2id derivation.
+func encodeArgon2idPHC(password, salt []byte, t, m, p uint32) string {
+	dk := argon2.IDKey(password, salt, t, m, uint8(p), argon2KeyLen)
+	return fmt.Sprintf("$argon2id$v=19$m=%d,t=%d,p=%d$%s$%s", m, t, p,
+		base64.RawStdEncoding.EncodeToString(salt),
+		base64.RawStdEncoding.EncodeToString(dk))
+}
+
+// IsArgon2id reports whether the stored hash is an argon2id PHC string.
+func IsArgon2id(hash string) bool {
+	return strings.HasPrefix(hash, "$argon2id$")
+}
+
+// parseArgon2idPHC decodes a PHC string into its parameters and key material.
+// It fails closed on any malformed field, unsupported version, or out-of-range
+// parameter so a corrupt hash can never allocate unbounded memory or panic.
+func parseArgon2idPHC(phc string) (salt, hash []byte, t, m, p uint32, ok bool) {
+	parts := strings.Split(phc, "$")
+	if len(parts) != 6 || parts[0] != "" || parts[1] != "argon2id" || parts[2] != "v=19" {
+		return nil, nil, 0, 0, 0, false
+	}
+	fields := strings.Split(parts[3], ",")
+	if len(fields) != 3 {
+		return nil, nil, 0, 0, 0, false
+	}
+	names := [3]string{"m", "t", "p"}
+	var vals [3]uint64
+	for i, f := range fields {
+		k, v, found := strings.Cut(f, "=")
+		if !found || k != names[i] {
+			return nil, nil, 0, 0, 0, false
+		}
+		n, err := strconv.ParseUint(v, 10, 32)
+		if err != nil || n == 0 {
+			return nil, nil, 0, 0, 0, false
+		}
+		vals[i] = n
+	}
+	// Spec minimum m >= 8*p; upper bound guards against a corrupt hash
+	// causing a multi-terabyte allocation; p must fit uint8.
+	if vals[0] < 8*vals[2] || vals[0] > 1<<26 || vals[2] > 255 {
+		return nil, nil, 0, 0, 0, false
+	}
+	salt, err := base64.RawStdEncoding.DecodeString(parts[4])
+	if err != nil || len(salt) == 0 {
+		return nil, nil, 0, 0, 0, false
+	}
+	hash, err = base64.RawStdEncoding.DecodeString(parts[5])
+	if err != nil || len(hash) == 0 {
+		return nil, nil, 0, 0, 0, false
+	}
+	return salt, hash, uint32(vals[1]), uint32(vals[0]), uint32(vals[2]), true
+}
+
+// verifyArgon2id checks the password against an argon2id PHC string in
+// constant time relative to the stored key length.
+func verifyArgon2id(password, phc string) bool {
+	salt, expected, t, m, p, ok := parseArgon2idPHC(phc)
+	if !ok {
+		return false
+	}
+	dk := argon2.IDKey([]byte(password), salt, t, m, uint8(p), uint32(len(expected)))
+	return subtle.ConstantTimeCompare(dk, expected) == 1
+}
+
+// NeedsRehash reports whether a stored hash should be upgraded to the current
+// argon2id parameters. Legacy PBKDF2 hashes and older/weaker argon2id
+// parameter sets both qualify; verification still succeeds for them, so the
+// upgrade can happen transparently on the next successful login.
+func NeedsRehash(hash string) bool {
+	if !IsArgon2id(hash) {
+		return true
+	}
+	_, expected, t, m, p, ok := parseArgon2idPHC(hash)
+	return !ok || len(expected) != argon2KeyLen ||
+		t != argon2Time || m != argon2Memory || p != argon2Threads
 }
 
 // ---------------------------------------------------------------------------

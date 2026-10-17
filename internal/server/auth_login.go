@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/atlas-panel/atlas/internal/audit"
 	"github.com/atlas-panel/atlas/internal/auth"
@@ -38,13 +39,27 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	user, err := s.opts.Store.GetUserByUsername(req.Username)
 	if err != nil {
 		// Equalize timing with a real password check.
-		auth.VerifyPassword(req.Password, s.dummyHash, s.dummySalt)
+		auth.VerifyPassword(req.Password, s.dummyHash, "")
 		s.loginFailure(w, r, key, req.Username, "unknown user")
 		return
 	}
 	if !auth.VerifyPassword(req.Password, user.PasswordHash, user.Salt) {
 		s.loginFailure(w, r, key, req.Username, "bad password")
 		return
+	}
+	// Rehash-on-login: transparently upgrade legacy PBKDF2 (or weaker/older
+	// argon2id) hashes to the current argon2id parameters. A failure here
+	// must not block the login — the old hash keeps verifying.
+	if auth.NeedsRehash(user.PasswordHash) {
+		if phc, err := auth.HashPasswordArgon2id(req.Password); err == nil {
+			upgraded := *user
+			upgraded.PasswordHash = phc
+			upgraded.Salt = "" // PHC string embeds the salt
+			upgraded.UpdatedAt = time.Now()
+			if err := s.opts.Store.UpdateUser(upgraded); err == nil {
+				user = &upgraded
+			}
+		}
 	}
 	if user.TOTPEnabled {
 		if req.TOTP == "" {

@@ -65,8 +65,8 @@ func TestIsSetupCompleteAndCreateSuperuser(t *testing.T) {
 	if u.Role != models.RoleSuperuser {
 		t.Fatalf("role = %q, want superuser", u.Role)
 	}
-	if u.PasswordHash == "" || u.Salt == "" {
-		t.Fatal("password hash or salt empty")
+	if u.PasswordHash == "" || !IsArgon2id(u.PasswordHash) {
+		t.Fatalf("password hash %q is not an argon2id PHC string", u.PasswordHash)
 	}
 	if len(u.RecoveryCodes) != 10 {
 		t.Fatalf("recovery codes = %d, want 10", len(u.RecoveryCodes))

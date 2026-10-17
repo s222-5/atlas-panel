@@ -185,11 +185,19 @@ func (s *Server) handleServiceAction(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// The undo API works with the audit id; expose it next to the undo
+	// entry id so the UI can call /api/undo directly after an action.
+	auditID := ""
+	if auditEntry != nil {
+		auditID = auditEntry.ID
+	}
+
 	writeJSON(w, http.StatusOK, map[string]any{
 		"before":     resp.Before,
 		"after":      resp.After,
 		"reversible": undoID != "",
 		"undo_id":    undoID,
+		"audit_id":   auditID,
 	})
 }
 

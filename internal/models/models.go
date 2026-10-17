@@ -147,6 +147,8 @@ const (
 	EventTerminalOpen   EventCode = "TERMINAL_OPEN"
 	EventTerminalClose  EventCode = "TERMINAL_CLOSE"
 	EventUndoExecute    EventCode = "UNDO_EXECUTE"
+	EventRedoExecute    EventCode = "REDO_EXECUTE"
+	EventRecoveryReset  EventCode = "RECOVERY_RESET"
 )
 
 // ---------------------------------------------------------------------------

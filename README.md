@@ -14,7 +14,7 @@ kütüphanesi; Step 3'te `modernc.org/sqlite` eklenecek). Tek dağıtılan dosya
 | --- | --- | --- |
 | Step 1 | Servis yönetimi (root modu, IPC, panel API/UI) | ✅ tamamlandı |
 | Step 2 | Test altyapısı + depo dosyaları (README, scriptler, systemd) | ✅ tamamlandı |
-| Step 3 | SQLite + argon2id + doküman hizası | ⬜ planlandı |
+| Step 3 | rescue + undo/redo API + SQLite + argon2id + doküman hizası | 🟡 devam — rescue/undo/redo/dokümanlar tamam; SQLite + argon2id bekliyor |
 
 Ayrıntılı yol haritası: `Server Panel – Proje Tasarım Belgesi (1).md` §17.
 
@@ -69,6 +69,57 @@ Helper'ı (opsiyonel, servis uçları için gerekli) ayrı bir terminalde aynı
 env ile `./dist/atlas-panel helper` olarak çalıştırın; önce panelin `ipc.key`
 yaratmasını bekler, yoksa hata ile çıkıp yeniden denenir.
 
+## Kurtarma (superuser parolası unutulursa)
+
+Erişimi kaybetmiş superuser'ın parolasını **sunucunun kendisinde** yenileyin
+(UI yok):
+
+```sh
+sudo systemctl stop atlas-panel   # önce paneli durdurun
+sudo atlas-panel rescue           # TTY'de "RESET" yazmanızı ister
+sudo atlas-panel rescue --yes     # betik/otomasyon için
+sudo systemctl start atlas-panel  # kurtarmadan sonra başlatın
+```
+
+Panel çalışırken bu komut **çalışmayı reddeder**: panel ve rescue aynı
+depolamaya (`data/atlas.db`, eski kurulumlarda `data/db/*.json`) yazdığı için
+iki yazar birbirinin değişikliklerini silebilir (yeni parola görünmez, iptal
+edilen oturumlar geri gelir). Panel ve rescue, `data/panel.lock` üzerindeki
+münhasır kilit sayesinde birbirini bekler (kilit süreç ölünce otomatik açılır;
+kilitli ikinci panel örneği de imkânsızdır).
+
+Komut şunları yapar: 24 karakterlik tek seferlik parola üretir (terminalde
+**bir kez** basılır), TOTP'yi kapatır, kullanıcının tüm oturumlarını ve aktif
+root oturumunu sonlandırır, 10 yeni kurtarma kodu üretir ve `RECOVERY_RESET`
+denetim kaydını düşer. İlk girişten sonra parolanızı ve TOTP'yi yeniden
+belirleyin.
+
+## Geri alma (undo/redo) ve denetim kaydı
+
+Her durum değişimi zincirleme denetim kaydına yazılır; geri alınabilir
+aksiyonlar `undo_id` + `audit_id` döner.
+
+UI'da **Etkinlik** (Activity) görünümü denetim izini sayfalı listeler;
+satırdaki **Geri al** düğüsü önizlemeyi açar (çakışma varsa strateji seçimi:
+iptal / yeni değişiklikleri de geri al / zorla), kök oturumu gerekiyorsa
+uyarı gösterir ve **409**/**403** sunucu mesajını yansıtır. Başarılı geri
+alımdan sonra satır **Yinele** (Redo) düğüsüne döner. Servis listesinde geri
+alınabilir bir aksiyondan sonra alt barda hızlı **Geri al** belirir (servis
+undo'su aktif root oturumu ister). API'den:
+
+- `POST /api/undo/preview` — geri almadan önce ne olacağını gösterir:
+  çakışıyorsa `conflict` (409 yerine önizlemede `conflict_type`), servis
+  toggle'sa `root_required` (aktif root oturumu gerekir), yeniden
+  uygulanabilirse `redoable`.
+- `POST /api/undo` — onaylı geri alma. `strategy`: `cancel` (varsayılan;
+  çakışma varsa hiçbir şey yapmadan **409** döner), `cascade` (çakışan sonraki
+  işlemleri önce geri alır, kronolojik ters sırada), `force` (dosyayı
+  üzerine yazarak geri alır). Servis toggle undo'su **aktif root oturumu**
+  gerektirir (yoksa **403**). İzin yoksa **403** ve `denied` denetim kaydı.
+- `POST /api/redo` — geri alınmış işlemi yeniden uygular. Kapsam: servis
+  aç/kapa, dosya oluştur/sil/yeniden adlandır; değiştirme (modify) ve
+  izin/ownership işlemleri **400** (`unsupported`) döner.
+
 ## Yapılandırma
 
 `config.yaml` (bkz. `config.example.yaml`) veya `ATLAS_*` ortam değişkenleri
@@ -88,7 +139,7 @@ yaratmasını bekler, yoksa hata ile çıkıp yeniden denenir.
 | `ATLAS_LOG_LEVEL` | `log_level` | `info` |
 | `ATLAS_LANGUAGE` | `language` | `en` |
 
-## API özeti (Step 1 uçları)
+## API özeti
 
 | Metot | Uç | Açıklama |
 | --- | --- | --- |
@@ -101,12 +152,17 @@ yaratmasını bekler, yoksa hata ile çıkıp yeniden denenir.
 | `POST` | `/api/root/start` | Root modu başlat (yeniden parola + TOTP, lockout) |
 | `POST` | `/api/root/end` | Root modu bitir |
 | `GET` | `/api/services` | Servis listesi (auth) |
-| `POST` | `/api/services/action` | start/stop/restart/enable/disable (auth + CSRF + root) |
+| `POST` | `/api/services/action` | start/stop/restart/enable/disable (auth + CSRF + root); yanıt: `before`, `after`, `reversible`, `undo_id`, `audit_id` |
+| `GET` | `/api/audit` | Denetim kaydı listesi (superuser: tümü; normal kullanıcı: yalnız kendi kayıtları; filtre: `event_code`, `user_id`, `target`, `status`, `start`/`end`, sayfalama) |
+| `POST` | `/api/undo/preview` | Geri alma önizlemesi (çakışma, `root_required`, `redoable`) |
+| `POST` | `/api/undo` | Onaylı geri alma (`strategy`: cancel/cascade/force; auth + CSRF) |
+| `POST` | `/api/redo` | Geri alınmış işlemi yeniden uygular (auth + CSRF) |
 
-Hata kodları: **400** doğrulama, **401** auth, **403** root modu yok,
-**429** rate-limit, **502/503** helper erişilemez. Her durum değişikliği
-zincirleme denetim kaydına (`audit`) yazılır; geri alınabilir aksiyonlar
-`undo_id` döner.
+Hata kodları: **400** doğrulama (ve desteklenmeyen redo), **401** auth,
+**403** root modu yok / izin yok, **409** geri alma çakışması ya da zaten
+geri alınmış/işlenmiş işlem, **429** rate-limit, **502/503** helper
+erişilemez. Her durum değişikliği zincirleme denetim kaydına (`audit`)
+yazılır; geri alınabilir aksiyonlar `undo_id` + `audit_id` döner.
 
 ## Üretim kurulumu (Linux + systemd)
 
@@ -144,30 +200,34 @@ gofmt -l .            # çıktısı boş olmalı
 go test -race ./...   # yarış denetimi
 ```
 
-Kapsam: `internal/ipc` (imzalama, socket, LoadKey), `internal/services`
-(systemctl sarmalayıcı, enjekte edilen Runner ile), `internal/undo`,
-`internal/audit` (zincir + bozulma tespiti), `internal/auth` (PBKDF2, TOTP,
-oturum, kurulum), `internal/db` (JSON deposu, kalıcılık, eşzamanlılık),
-`internal/rootmode`, `internal/config`, `internal/server` (uç akışları),
-`web` (locale paritesi). macOS'ta systemd yoktur — servis çağrıları
-testlerde enjekte edilen `Runner` ile sahtelenir.
+Kapsam: `cmd/atlas-panel` (CLI ve kurtarma; çalışan panel kilidi reddi),
+`internal/ipc` (imzalama, socket,
+LoadKey), `internal/services` (systemctl sarmalayıcı, enjekte edilen Runner
+ile), `internal/undo` (motor + yüksek seviye preview/undo/redo API),
+`internal/audit` (zincir + bozulma tespiti), `internal/auth` (argon2id +
+PBKDF2 legacy, TOTP, oturum, kurulum), `internal/db` (SQLite deposu + tek
+seferlik JSON göçü, kalıcılık, eşzamanlılık, data-dir kilidi), `internal/rootmode`, `internal/config`, `internal/server`
+(uç akışları + denetim/geri alma uçları), `web` (locale paritesi + `data-i18n`
+/ `t()` kapsaması). macOS'ta systemd yoktur —
+servis çağrıları testlerde enjekte edilen `Runner` ile sahtelenir.
 
 ## Proje yapısı
 
 ```
-cmd/atlas-panel/        tek binary: panel, helper, version
+cmd/atlas-panel/        tek binary: panel, helper, version, rescue
 internal/
   config/  YAML + ATLAS_* env yapılandırma
   models/  paylaşılan tipler (UndoEntry, ServiceUnit, event kodları…)
-  db/      JSON dosya deposu (Step 3: SQLite)
-  auth/    PBKDF2 parola, TOTP, oturum, ilk kurulum
+  db/      SQLite deposu + data-dir kilidi (tek seferlik JSON göçü: migrate.go)
+  auth/    argon2id parola (PBKDF2 legacy ile geriye uyumlu), TOTP, oturum, ilk kurulum
   audit/   zincirleme, değiştirilemez denetim kaydı + doğrulayıcı
   rootmode/ süre sınırlı root oturumu
   ipc/     Unix socket protokolü + HMAC-SHA256 imzalama
   services/ systemctl sarmalayıcı (Runner enjeksiyonu)
-  undo/    geri alma motoru + blob deposu
+  undo/    geri alma motoru + blob deposu + preview/undo/redo API
   server/  HTTP uçları, middleware, TLS
 web/       gömülü UI (//go:embed, framework'süz ES module, en+tr)
+docs/      sqlite-schema.sql (Step 3-C şema referansı)
 scripts/   build.sh, install.sh
 systemd/   atlas-panel.service, atlas-panel-helper.service
 ```

@@ -94,7 +94,7 @@ func (sm *SetupManager) ValidateSetupToken(token string) bool {
 
 // CreateSuperuser creates the initial superuser account.
 func (sm *SetupManager) CreateSuperuser(username, password string) (*models.User, error) {
-	hash, salt, err := HashPassword(password)
+	hash, err := HashPasswordArgon2id(password)
 	if err != nil {
 		return nil, err
 	}
@@ -106,8 +106,7 @@ func (sm *SetupManager) CreateSuperuser(username, password string) (*models.User
 	user := models.User{
 		ID:            models.GenerateID(),
 		Username:      username,
-		PasswordHash:  hash,
-		Salt:          salt,
+		PasswordHash:  hash, // argon2id PHC string embeds the salt
 		Role:          models.RoleSuperuser,
 		RecoveryCodes: codes,
 		CreatedAt:     now,

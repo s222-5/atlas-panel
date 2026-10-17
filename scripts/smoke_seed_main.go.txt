@@ -1,0 +1,150 @@
+// SmokeTestData is a //go:build ignore helper (run: go run smoke_seed.go
+// <dataDir>) that writes a legacy-era data/db/*.json snapshot: a
+// PBKDF2-hashed superuser, one active session, a 2-entry GENESIS audit
+// chain, a reversible service-toggle undo entry, one snippet, and one blob
+// file under data/undo/. The panel/rescue smoke test (CLAUDE.md step H)
+// then boots db.Init on the directory and verifies the migration.
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/atlas-panel/atlas/internal/models"
+)
+
+func main() {
+	if len(os.Args) != 2 {
+		fmt.Fprintln(os.Stderr, "usage: go run smoke_seed.go <dataDir>")
+		os.Exit(2)
+	}
+	dir := os.Args[1]
+	if err := os.MkdirAll(filepath.Join(dir, "db"), 0700); err != nil {
+		panic(err)
+	}
+
+	now := time.Now().Truncate(time.Second)
+	legacyHash, legacySalt := "cGJrZGZfaGFzaF9wbGFjZWhvbGRlcg==",
+		"cGJrZGZfc2FsdF9wbGFjZWhvbGRlcg=="
+
+	users := []models.User{{
+		ID: "u-legacy", Username: "admin", PasswordHash: legacyHash, Salt: legacySalt,
+		Role: models.RoleSuperuser, LinuxUser: "",
+		CreatedAt: now, UpdatedAt: now,
+	}}
+	sessions := []models.Session{{
+		ID: "s-legacy", UserID: "u-legacy", Token: "legacy-token",
+		IPAddress: "10.9.9.9", UserAgent: "smoke",
+		CreatedAt: now, ExpiresAt: now.Add(time.Hour), LastActivityAt: now,
+	}}
+	undo := []models.UndoEntry{{
+		ID: "undo-legacy", AuditLogID: "audit-seeded-2", Type: models.UndoServiceToggle,
+		Metadata: map[string]string{"unit": "nginx"}, BackupBlobHash: fakeBlob(dir, now),
+		CreatedAt: now, ExpiresAt: now.Add(24 * time.Hour),
+	}}
+	snippets := []models.Snippet{{
+		ID: "sn-legacy", UserID: "u-legacy", Title: "smoke", Command: "uptime",
+		CreatedAt: now,
+	}}
+
+	// Two-entry GENESIS chain with the same hashing rule as internal/audit.
+	var chain []models.AuditLog
+	prev := "GENESIS"
+	for i, ec := range []models.EventCode{models.EventUserLogin, models.EventRootModeStart} {
+		e := models.AuditLog{
+			ID: fmt.Sprintf("audit-seeded-%d", i+1), Seq: int64(i + 1),
+			PrevHash: prev, Timestamp: now.Add(time.Duration(i+1) * time.Minute),
+			UserID: "u-legacy", Username: "admin", RootMode: i == 1,
+			EventCode: ec, Params: map[string]string{"smoke": "1"},
+			Target: "nginx", Status: "success", IPAddress: "127.0.0.1",
+		}
+		e.Hash = seedHash(e)
+		prev = e.Hash
+		chain = append(chain, e)
+	}
+
+	write := func(name string, v any) {
+		data, err := json.MarshalIndent(v, "", "  ")
+		if err != nil {
+			panic(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "db", name), data, 0600); err != nil {
+			panic(err)
+		}
+	}
+	write("users.json", users)
+	write("sessions.json", sessions)
+	write("undo_entries.json", undo)
+	write("snippets.json", snippets)
+	write("audit_log.json", chain)
+	fmt.Printf("seeded legacy snapshot in %s (user admin / legacy PBKDF2 hash)\n", dir)
+}
+
+// fakeBlob writes a content-addressed blob file in the undo.BlobStore layout.
+func fakeBlob(dir string, now time.Time) string {
+	content := []byte("smoke blob content")
+	sum := sha256.Sum256(content)
+	hash := hex.EncodeToString(sum[:])
+	path := filepath.Join(dir, "undo", hash[:2], hash)
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		panic(err)
+	}
+	if err := os.WriteFile(path, content, 0600); err != nil {
+		panic(err)
+	}
+	return hash
+}
+
+// seedHash mirrors internal/audit.computeHash (duplicated: the seeder is an
+// uncompiled helper, not part of the build).
+func seedHash(e models.AuditLog) string {
+	var sb strings.Builder
+	sb.WriteString(e.PrevHash)
+	sb.WriteByte('|')
+	fmt.Fprintf(&sb, "%d", e.Seq)
+	sb.WriteByte('|')
+	fmt.Fprintf(&sb, "%d", e.Timestamp.Unix())
+	sb.WriteByte('|')
+	sb.WriteString(e.UserID)
+	sb.WriteByte('|')
+	sb.WriteString(e.Username)
+	sb.WriteByte('|')
+	if e.RootMode {
+		sb.WriteString("true")
+	} else {
+		sb.WriteString("false")
+	}
+	sb.WriteByte('|')
+	sb.WriteString(string(e.EventCode))
+	sb.WriteByte('|')
+	if len(e.Params) > 0 {
+		keys := make([]string, 0, len(e.Params))
+		for k := range e.Params {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for i, k := range keys {
+			if i > 0 {
+				sb.WriteByte(',')
+			}
+			sb.WriteString(k)
+			sb.WriteByte('=')
+			sb.WriteString(e.Params[k])
+		}
+	}
+	sb.WriteByte('|')
+	sb.WriteString(e.Target)
+	sb.WriteByte('|')
+	sb.WriteString(e.Status)
+	sb.WriteByte('|')
+	sb.WriteString(e.IPAddress)
+	h := sha256.Sum256([]byte(sb.String()))
+	return hex.EncodeToString(h[:])
+}

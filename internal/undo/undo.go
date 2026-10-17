@@ -333,7 +333,7 @@ func (e *Engine) Undo(undoEntryID string) error {
 		return fmt.Errorf("undo: get entry: %w", err)
 	}
 	if entry.Undone {
-		return errors.New("undo: already undone")
+		return ErrAlreadyUndone
 	}
 
 	switch entry.Type {
@@ -526,4 +526,287 @@ func DetectConflict(entry *models.UndoEntry) (*Conflict, error) {
 	}
 
 	return nil, nil // no conflict
+}
+
+// ---------------------------------------------------------------------------
+// Authorization, preview, batch undo & redo (design doc §10)
+// ---------------------------------------------------------------------------
+
+// Actor identifies the caller performing an undo/redo operation.
+type Actor struct {
+	UserID      string
+	Username    string
+	IsSuperuser bool
+}
+
+// Sentinel errors returned by the high-level preview/undo/redo API.
+var (
+	// ErrForbidden is returned when the actor may not touch the entry.
+	ErrForbidden = errors.New("undo: permission denied")
+	// ErrRedoUnsupported is returned when an entry type (or state) cannot
+	// be redone. file_modify, chmod and chown are undo-only by design.
+	ErrRedoUnsupported = errors.New("undo: operation cannot be redone")
+	// ErrNotUndone is returned when Redo is called on a live entry.
+	ErrNotUndone = errors.New("undo: entry has not been undone")
+	// ErrAlreadyUndone is returned when Undo is called twice on one entry.
+	ErrAlreadyUndone = errors.New("undo: already undone")
+)
+
+// ConflictError wraps a detected filesystem conflict so callers can map it
+// to HTTP 409 (or its CLI equivalent).
+type ConflictError struct {
+	Conflict *Conflict
+}
+
+func (e *ConflictError) Error() string {
+	return "undo: conflict: " + e.Conflict.Message
+}
+
+// canAccess reports whether the actor may inspect/undo the entry: the
+// operator who performed the original operation, or any superuser.
+func canAccess(actor Actor, auditLog *models.AuditLog) bool {
+	if actor.IsSuperuser {
+		return true
+	}
+	return actor.UserID != "" && auditLog != nil && auditLog.UserID == actor.UserID
+}
+
+// PreviewItem describes what undoing one audit entry would do.
+type PreviewItem struct {
+	UndoEntry    *models.UndoEntry `json:"undo_entry"`
+	AuditLog     *models.AuditLog  `json:"audit_log,omitempty"`
+	Conflict     *Conflict         `json:"conflict,omitempty"`
+	RootRequired bool              `json:"root_required"`
+	Redoable     bool              `json:"redoable"`
+}
+
+// redoable reports whether Redo would succeed for the entry. file_create is
+// redoable only when an after-content blob was captured at record time.
+func redoable(entry *models.UndoEntry) bool {
+	switch entry.Type {
+	case models.UndoServiceToggle, models.UndoFileDelete, models.UndoFileRename:
+		return true
+	case models.UndoFileCreate:
+		return entry.Metadata["after_blob_hash"] != ""
+	default:
+		return false
+	}
+}
+
+// previewItem builds a PreviewItem for one entry + its audit record.
+func previewItem(entry *models.UndoEntry, al *models.AuditLog) (*PreviewItem, error) {
+	item := &PreviewItem{
+		UndoEntry:    entry,
+		AuditLog:     al,
+		RootRequired: entry.Type == models.UndoServiceToggle,
+		Redoable:     redoable(entry),
+	}
+	if !entry.Undone {
+		conflict, err := DetectConflict(entry)
+		if err != nil {
+			return nil, err
+		}
+		item.Conflict = conflict
+	}
+	return item, nil
+}
+
+// PreviewByAuditLog returns the preview for a single undo entry.
+func (e *Engine) PreviewByAuditLog(actor Actor, auditLogID string) (*PreviewItem, error) {
+	al, err := e.store.GetAuditLogByID(auditLogID)
+	if err != nil {
+		return nil, err
+	}
+	entry, err := e.store.GetUndoEntryByAuditLog(auditLogID)
+	if err != nil {
+		return nil, err
+	}
+	if !canAccess(actor, al) {
+		return nil, ErrForbidden
+	}
+	return previewItem(entry, al)
+}
+
+// PreviewSince lists previews for all undo entries created at or after
+// since, in chronological order. Entries the actor cannot access are
+// silently skipped (a personal feed, §17).
+func (e *Engine) PreviewSince(actor Actor, since time.Time) ([]PreviewItem, error) {
+	var out []PreviewItem
+	for _, a := range e.store.AllAuditLogs() {
+		if a.Timestamp.Before(since) {
+			continue
+		}
+		entry, err := e.store.GetUndoEntryByAuditLog(a.ID)
+		if err != nil {
+			continue
+		}
+		if !canAccess(actor, &a) {
+			continue
+		}
+		item, err := previewItem(entry, &a)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *item)
+	}
+	return out, nil
+}
+
+// entriesAfterAudit returns non-undone undo entries linked to audit records
+// newer than the given one (chronological order).
+func (e *Engine) entriesAfterAudit(auditLogID string) ([]*models.UndoEntry, error) {
+	al, err := e.store.GetAuditLogByID(auditLogID)
+	if err != nil {
+		return nil, err
+	}
+	var out []*models.UndoEntry
+	for _, a := range e.store.AllAuditLogs() {
+		if a.Seq <= al.Seq {
+			continue
+		}
+		entry, err := e.store.GetUndoEntryByAuditLog(a.ID)
+		if err != nil || entry.Undone {
+			continue
+		}
+		out = append(out, entry)
+	}
+	return out, nil
+}
+
+// buildUndoPlan returns the ordered list of entries to execute for the
+// requested resolution strategy, validating conflicts up front.
+func (e *Engine) buildUndoPlan(target *models.UndoEntry, strategy ResolutionStrategy) ([]*models.UndoEntry, error) {
+	checkConflicts := func(plan []*models.UndoEntry) ([]*models.UndoEntry, error) {
+		for _, en := range plan {
+			c, err := DetectConflict(en)
+			if err != nil {
+				return nil, err
+			}
+			if c != nil {
+				return nil, &ConflictError{Conflict: c}
+			}
+		}
+		return plan, nil
+	}
+
+	switch strategy {
+	case ResolutionForce:
+		return []*models.UndoEntry{target}, nil
+	case ResolutionCascade:
+		later, err := e.entriesAfterAudit(target.AuditLogID)
+		if err != nil {
+			return nil, err
+		}
+		return checkConflicts(append(later, target))
+	default: // ResolutionCancel (and empty): refuse on conflict
+		return checkConflicts([]*models.UndoEntry{target})
+	}
+}
+
+// UndoByAuditLog undoes the entry linked to auditLogID according to the
+// resolution strategy and returns the executed entry IDs in order.
+func (e *Engine) UndoByAuditLog(actor Actor, auditLogID string, strategy ResolutionStrategy) ([]string, error) {
+	al, err := e.store.GetAuditLogByID(auditLogID)
+	if err != nil {
+		return nil, err
+	}
+	target, err := e.store.GetUndoEntryByAuditLog(auditLogID)
+	if err != nil {
+		return nil, err
+	}
+	if !canAccess(actor, al) {
+		return nil, ErrForbidden
+	}
+	if target.Undone {
+		return nil, ErrAlreadyUndone
+	}
+
+	plan, err := e.buildUndoPlan(target, strategy)
+	if err != nil {
+		return nil, err
+	}
+
+	var done []string
+	for _, en := range plan {
+		if err := e.Undo(en.ID); err != nil {
+			return done, err
+		}
+		done = append(done, en.ID)
+	}
+	return done, nil
+}
+
+// Redo re-applies the original operation for a previously undone entry.
+// Supported: service_toggle, file_create (with after-content blob),
+// file_delete and file_rename. file_modify/chmod/chown are undo-only
+// (ErrRedoUnsupported).
+func (e *Engine) Redo(ctx context.Context, actor Actor, auditLogID string) (string, error) {
+	al, err := e.store.GetAuditLogByID(auditLogID)
+	if err != nil {
+		return "", err
+	}
+	entry, err := e.store.GetUndoEntryByAuditLog(auditLogID)
+	if err != nil {
+		return "", err
+	}
+	if !canAccess(actor, al) {
+		return "", ErrForbidden
+	}
+	if !entry.Undone {
+		return "", ErrNotUndone
+	}
+
+	switch entry.Type {
+	case models.UndoServiceToggle:
+		if e.serviceReverser == nil {
+			return "", errors.New("undo: service reverser not configured")
+		}
+		unit := entry.Metadata["unit"]
+		action := entry.Metadata["action"]
+		if unit == "" || action == "" {
+			return "", errors.New("undo: service_toggle entry missing metadata")
+		}
+		if err := e.serviceReverser(ctx, unit, action); err != nil {
+			return "", fmt.Errorf("undo: redo service %s %s: %w", action, unit, err)
+		}
+
+	case models.UndoFileCreate:
+		afterHash := entry.Metadata["after_blob_hash"]
+		if afterHash == "" || !e.blobStore.Exists(afterHash) {
+			return "", ErrRedoUnsupported
+		}
+		data, err := e.blobStore.Retrieve(afterHash)
+		if err != nil {
+			return "", fmt.Errorf("undo: retrieve after blob: %w", err)
+		}
+		mode := entry.OriginalMode
+		if mode == 0 {
+			mode = 0o600
+		}
+		if err := os.WriteFile(entry.OriginalPath, data, mode); err != nil {
+			return "", fmt.Errorf("undo: recreate file: %w", err)
+		}
+		_ = os.Chmod(entry.OriginalPath, mode)
+
+	case models.UndoFileDelete:
+		if err := os.Remove(entry.OriginalPath); err != nil && !os.IsNotExist(err) {
+			return "", fmt.Errorf("undo: re-remove deleted file: %w", err)
+		}
+
+	case models.UndoFileRename:
+		if _, err := os.Stat(entry.OriginalPath); err != nil {
+			return "", fmt.Errorf("undo: redo rename: source missing: %w", err)
+		}
+		if err := os.Rename(entry.OriginalPath, entry.NewPath); err != nil {
+			return "", fmt.Errorf("undo: redo rename: %w", err)
+		}
+
+	default:
+		return "", fmt.Errorf("%w: %s", ErrRedoUnsupported, entry.Type)
+	}
+
+	if err := e.store.MarkRedone(entry.ID); err != nil {
+		return "", err
+	}
+	return entry.ID, nil
 }

@@ -184,3 +184,93 @@ button:hover { filter: brightness(1.1); }
 @media (max-width: 40rem) {
   .service-row { grid-template-columns: 1fr; }
 }
+
+/* --- activity / undo --------------------------------------------------------- */
+.activity-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.activity-row {
+  display: grid;
+  grid-template-columns: minmax(14rem, 1fr) auto auto;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.6rem 0.75rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.activity-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.activity-actions { display: flex; gap: 0.35rem; }
+
+.act-btn {
+  font-size: 0.8rem;
+  padding: 0.35rem 0.6rem;
+}
+
+.undo-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  background: rgba(79, 140, 255, 0.12);
+  border: 1px solid rgba(79, 140, 255, 0.4);
+  padding: 0.6rem 0.8rem;
+  border-radius: 6px;
+  margin: 0.75rem 0 0;
+}
+
+/* --- modal ------------------------------------------------------------------- */
+.modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+  padding: 1rem;
+}
+
+/* The hidden attribute must win over the flex display above. */
+.modal[hidden] { display: none; }
+
+.modal-box {
+  max-width: 30rem;
+  width: 100%;
+}
+
+.modal-box h2 { margin: 0 0 0.5rem; font-size: 1.1rem; }
+.modal-box p { overflow-wrap: anywhere; }
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+#undo-dialog-no {
+  background: var(--border);
+  color: var(--text);
+}
+
+select {
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 1rem;
+}
+
+@media (max-width: 40rem) {
+  .activity-row { grid-template-columns: 1fr; }
+}

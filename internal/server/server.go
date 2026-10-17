@@ -52,10 +52,9 @@ type Server struct {
 	mux     *http.ServeMux
 	limiter *loginLimiter
 
-	// dummyHash/dummySalt let us run the full password KDF for unknown users
-	// so response timing does not reveal whether an account exists.
+	// dummyHash lets us run the full password KDF for unknown users so
+	// response timing does not reveal whether an account exists.
 	dummyHash string
-	dummySalt string
 }
 
 // New builds the server and all its routes.
@@ -65,7 +64,7 @@ func New(opts Options) (*Server, error) {
 		return nil, errors.New("server: required options missing")
 	}
 
-	dummyHash, dummySalt, err := auth.HashPassword("timing-equalizer-not-a-real-password")
+	dummyHash, err := auth.HashPasswordArgon2id("timing-equalizer-not-a-real-password")
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +73,6 @@ func New(opts Options) (*Server, error) {
 		opts:      opts,
 		limiter:   newLoginLimiter(5, 15*time.Minute, 15*time.Minute),
 		dummyHash: dummyHash,
-		dummySalt: dummySalt,
 	}
 	s.routes()
 	return s, nil
@@ -105,6 +103,12 @@ func (s *Server) routes() {
 	// Services (design doc §8.4).
 	mux.Handle("GET /api/services", s.withAuth(http.HandlerFunc(s.handleServiceList)))
 	mux.Handle("POST /api/services/action", s.withAuth(s.csrf(http.HandlerFunc(s.handleServiceAction))))
+
+	// Audit & undo/redo (design doc §17, §18). API only for now.
+	mux.Handle("GET /api/audit", s.withAuth(http.HandlerFunc(s.handleAuditList)))
+	mux.Handle("POST /api/undo/preview", s.withAuth(s.csrf(http.HandlerFunc(s.handleUndoPreview))))
+	mux.Handle("POST /api/undo", s.withAuth(s.csrf(http.HandlerFunc(s.handleUndoExecute))))
+	mux.Handle("POST /api/redo", s.withAuth(s.csrf(http.HandlerFunc(s.handleRedoExecute))))
 
 	// Static UI (embedded).
 	if s.opts.Static != nil {

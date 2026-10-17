@@ -3,7 +3,8 @@
 Bu dosya bu depoda çalışan AI/agent oturumları içindir. Adımlar arasında bağlam
 kaybı yaşanmaması için güncel durumu, mimariyi ve kilitli kararları taşır.
 Adım özetleri: **Step 1 = servis yönetimi**, **Step 2 = test altyapısı + depo
-dosyaları**, **Step 3 = SQLite + argon2id + doküman hizası**.
+dosyaları**, **Step 3 = rescue + undo/redo API + SQLite + argon2id + doküman
+hizası** (ilk üçü tamam, ikisi ağ nedeniyle bekliyor).
 
 ## Proje nedir
 
@@ -48,16 +49,16 @@ node --check /tmp/app-check.mjs   # app.js için (web/js/app.js'i .mjs kopyala)
 
 | Paket | Görev |
 | --- | --- |
-| `cmd/atlas-panel` | `main`: `runPanel()`, `helper`, `version`; undo reverser bağlantısı |
+| `cmd/atlas-panel` | `main`: `runPanel()`, `helper`, `version`, `runRescue()` (kurtarma); undo reverser bağlantısı |
 | `internal/models` | Paylaşılan tipler (`UndoEntry`, `Session`, `ServiceUnit`, event kodları) |
 | `internal/ipc` | Tipli protokol + imzalama + client/server (Unix socket) |
 | `internal/services` | systemctl sarmalayıcı: `Manager.List/Show/Action`, `ValidUnitName/ValidAction/InverseAction`, `Runner` enjeksiyonu, `Register()` IPC bağlantısı |
-| `internal/undo` | Geri alma motoru: `RecordServiceToggle`, `SetServiceReverser`, `Undo` (`UndoServiceToggle`) |
-| `internal/server` | HTTP uçları: auth/setup/login, `root.go` (`/api/root/start|end`), `services.go` (`/api/services*`), middleware, ratelimit, TLS |
+| `internal/undo` | Geri alma motoru: kayıt (`Record*`), yüksek seviye API (`PreviewByAuditLog`, `PreviewSince`, `UndoByAuditLog` strateji: cancel/cascade/force, `Redo`), `Actor`+izin, `ConflictError` |
+| `internal/server` | HTTP uçları: auth/setup/login, `root.go` (`/api/root/start|end`), `services.go` (`/api/services*`), `audit_undo.go` (`/api/audit`, `/api/undo/preview|undo`, `/api/redo`), middleware, ratelimit, TLS |
 | `internal/rootmode` | Zaman sınırlı root oturumu (parola + opsiyonel TOTP, 5/15 dk lockout paylaşımı) |
 | `internal/audit` | Zincirleme denetim kaydı (`LogEntry`, durum: success/failure/denied) |
-| `internal/auth`, `internal/db`, `internal/config` | Parola/oturum, JSON dosya deposu (Step 3'te SQLite), YAML/`ATLAS_*` env yapılandırma |
-| `web` | `//go:embed` ile UI (düz ES module + JSON locale; framework yok) |
+| `internal/auth`, `internal/db`, `internal/config` | Parola/oturum (argon2id PHC + PBKDF2 legacy), SQLite deposu + data-dir kilidi (`db.go` + `migrate.go`), YAML/`ATLAS_*` env yapılandırma |
+| `web` | `//go:embed` ile UI (düz ES module + JSON locale; framework yok; Etkinlik/undo görünümü dahil) |
 
 ## Çalışma durumu (checkpoint)
 
@@ -109,16 +110,99 @@ Kurulum düzeni notu: socket `/var/run/atlas-panel/atlas-panel.sock`
 (setgid, root:atlas-panel 2770) — helper 0660 socket'i panel grubunu devralır;
 her iki birimde de `ATLAS_SOCKET_PATH` aynı kalmalı.
 
-### ⬜ Step 3 (doküman hizası + kalıcılık)
+### 🟡 Step 3 — bağımlılıksız çekirdek TAMAM; ağ bekleniyor
 
-- [ ] argon2id (t=3, m=64MiB, p=4) — `internal/auth/crypto.go`
-- [ ] SQLite (`modernc.org/sqlite`); şema: `users`, `sessions`,
-      `root_sessions`, `audit_logs`, `undo_entries`, `schema_version`
-- [ ] `data/db/*.json` → otomatik göç (.bak yedeği; audit zincir hash'i korunur)
-- [ ] Doküman güncellemeleri: §18/§17/§4
-- [ ] `atlas-panel rescue` komutu
-- [ ] Undo: `UndoByAuditLog`, `UndoSince` (preview/Redo/izin denetimi)
-- [ ] Final canlı smoke
+Tamamlanan (gofmt + vet + test + race ile doğrulanmış):
+
+- [x] `atlas-panel rescue` komutu (`runRescue`, `--yes`/TTY onayı, 24 karakter
+      tek seferlik parola, 10 kurtarma kodu, TOTP kapatma, oturum + aktif root
+      oturumu sonlandırma, `RECOVERY_RESET` audit girdisi; test:
+      `cmd/atlas-panel/rescue_test.go`)
+- [x] Data-dir kilidi (`internal/db/lock.go`): `data/panel.lock` üzerinde
+      non-blocking exclusive flock; panel yaşam boyu, rescue işlem boyunca
+      tutar — panel çalışırken rescue reddedilir, ikinci panel örneği
+      imkânsız (test: `internal/db/lock_test.go`,
+      `TestRunRescueRefusesWhilePanelRunning`)
+- [x] Undo yüksek seviye API: `Actor`/izin (`ErrForbidden`), `ConflictError`,
+      `PreviewByAuditLog`, `PreviewSince`, `UndoByAuditLog` (strateji
+      cancel/cascade/force), `Redo`; `db.Store`'a `DeleteUserSessions`,
+      `GetAuditLogByID`, `GetUndoEntryByAuditLog`, `MarkRedone`
+      (test: `internal/undo/engine_api_test.go`)
+- [x] HTTP uçları (`internal/server/audit_undo.go`): `GET /api/audit`
+      (superuser her şeyi, normal kullanıcı yalnız kendi izini), `POST
+      /api/undo/preview`, `POST /api/undo`, `POST /api/redo`; çakışıksa **409
+      + conflict gövdesi**, servis toggle'da aktif root oturumu kapısı **403**
+      (test: `internal/server/audit_undo_test.go`)
+- [x] Dokümanlar: tasarım belgesi §17 güncelleme notu, README (rescue +
+      yeni uçlar), bu dosya
+- [x] UI (P2): Etkinlik görünümü (`GET /api/audit`, sayfalama, satır bazlı
+      Geri al/Yinele), geri alma onay diyaloğu (`/api/undo/preview` →
+      çakışma stratejisi cancel/cascade/force, `root_required` uyarısı,
+      409/403 yansıması), servis aksiyonu sonrası hızlı geri alma bardı;
+      servis yanıtına `audit_id` eklendi (`services.go`,
+      `services_flow_test.go`); en+tr parite anahtarları — `node --check` +
+      `go test ./web/` ile doğrulandı
+
+### ✅ Step A–D — ağ adımları tamam (tek commit öncesi son kontrol: H)
+
+- [x] A: `go get golang.org/x/crypto@v0.58.0 modernc.org/sqlite@v1.60.1` +
+      `go mod tidy` (go.mod + go.sum; kararsız ağda cache-tabanlı retry)
+- [x] B: argon2id (t=3, m=64MiB, p=4) PHC formatında —
+      `internal/auth/crypto.go` (`HashPasswordArgon2id`, PHC parse/verify,
+      `NeedsRehash`); resmi argon2 referans vektörleriyle KAT testi
+      (`crypto_test.go`); `CreateSuperuser` + `rescue` artık argon2id
+      yazıyor; PBKDF2 hash'leri login'de sessizce yükseltiliyor
+      (`auth_login.go` rehash-on-login, test:
+      `TestLoginRehashesLegacyHash`); timing-equalizer dummy hash argon2id
+- [x] C: SQLite store (`modernc.org/sqlite`, CGO yok) — aynı imzalar:
+      `internal/db/{db,schema,users,sessions,audits,undo,snippets}.go`;
+      şema `docs/sqlite-schema.sql`; zamanlar sabit-genişlik UTC RFC3339
+      (sözlüksel karşılaştırma kronolojik); mevcut `db_test.go` aynen geçiyor
+- [x] D: `data/db/*.json` → SQLite otomatik göç (`migrate.go`,
+      `migration.go`, `chain.go`; tetikleyici `schema_version` + JSON
+      varlığı; `.bak.<RFC3339>` yedeği; tek transaction; zincir
+      aynen taşınır + commit öncesi satır-sayı/zincir doğrulaması; blob
+      envanteri; idempotent — `schema_version`; test:
+      `migrate_test.go`: taze kurulum damgası, tam kopya, bozuk JSON
+      reddi + düzelt-tekrar-dene, kurcalanmış zincir reddi)
+- [x] H: canlı smoke — `rescue --yes` eski PBKDF2 anlık görüntüsü üzerinde
+      göçü doğruladı (schema_version=1, `.bak` dosyaları, 2 girişli zincir
+      aynen + RECOVERY_RESET eklendi=3); rescue parolası argon2id yazıyor;
+      gerçek PBKDF2 girişi panelde login ile argon2id'e yükseldi (session
+      oluştu, yeni login `success`); `rescue` çalışan panel varken kilit
+      reddini veriyor; doküman son hizası (README/CLAUDE.md SQLite +
+      argon2id notları), tek commit
+
+### Göç algoritması (D için hazır tarif — uygulayıcı notu)
+
+`migrate.go` içinde, `db.Init` SQLite deposuna taşındığında otomatik çalışır;
+hem panel hem rescue aynı yolu kullanır (data-dir kilidi zaten iki süreci
+dışlar). Adımlar:
+
+1. **Tetikleme**: `data/atlas.db` yoksa/var ama `schema_version` boşsa **ve**
+   `data/db/users.json` (veya başka koleksiyon dosyası) varsa göç yap; ikisi
+   de yoksa tamamen yeni kurulum (tablo oluştur, `schema_version = 1`); sadece
+   db varsa atla.
+2. **Yedek**: göçten önce her `data/db/*.json` → aynı dizine
+   `*.json.bak.<RFC3339>` kopyalanır (ham dosyalar commit'e kadar asla
+   silinmez/değiştirilmez).
+3. **Tek transaction**: `BEGIN IMMEDIATE` → `docs/sqlite-schema.sql`
+   şemasını uygula → sırayla içe aktar: `users`, `sessions`,
+   `root_sessions`, `undo_entries`, `audit_logs`, `snippets` →
+   `schema_version = 1` INSERT → `COMMIT`. Hata → `ROLLBACK`, JSON dosyalar
+   olduğu gibi kalır, yeniden denenir (idempotent).
+4. **Kopyalama kuralları**: alanlar birebir taşınır; `[]string`/`map[string]string`
+   alanlar JSON olarak yazılır; `time.Time` RFC3339Nano UTC; bool → 0/1.
+   `audit_logs.seq/prev_hash/hash` **aynen** kopyalanır — zincir asla yeniden
+   hesaplanmaz; `auditSeq = MAX(seq)` geri yüklenir.
+5. **Doğrulama**: commit öncesi satır sayıları JSON uzunluklarıyla
+   karşılaştırılır; `audit_logs` için zincir doğrulaması (`VerifyRange`
+   mantığı) çalıştırılır; uyuşmazlık → rollback + net hata.
+6. **Sonrası**: başarılı göçte JSON dosyaları `.bak.<ts>` ile kalır (bir sonraki
+   açılışta silinmez; admin siler). Blob içeriği `data/undo/` layout'unda
+   aynen kalır; `blobs` tablosu dizin taramasıyla doldurulur.
+7. **Rollback planı**: SQLite bozulursa `.bak.<ts>` dosyaları `data/db/`'e
+   geri kopyalanıp binary eski sürüme düşürülebilir (audit zinciri korunur).
 
 ## Kilitli tasarım kararları
 
@@ -127,8 +211,21 @@ her iki birimde de `ATLAS_SOCKET_PATH` aynı kalmalı.
 - **Restart geri alınamaz** (`InverseAction` → boş); undo yalnızca gerçekten
   değişen durumlar için yazılır.
 - Audit kaydı **önce** yazılır; undo girişi audit ID'ye referans verir.
+- Undo API sözleşmesi: çakışma → **409 + `conflict` gövdesi** (zaten
+  geri alınmışsa da 409); izin yok → **403** (`denied` audit girdisiyle);
+  servis toggle undo/redo'su **aktif root oturumu** ister (403). Stratejiler:
+  cancel (varsayılan), cascade (sonraki entry'ler önce), force (üzerine yaz).
+- Redo kapsamı bilinçli kısıtlı: `service_toggle`, `file_create`
+  (after-blob), `file_delete`, `file_rename`; `modify`/`chmod`/`chown`
+  `ErrRedoUnsupported` → **400** (modify geri alınamaz çünkü yeni içerik
+  bilinmiyor).
 - Root modu süresi dolan istekler yeniden parola ister (login lockout ile
   5/15 dk paylaşılır).
+- **Data-dir kilidi**: `data/panel.lock` exclusive flock — panel yaşam boyu,
+  rescue işlem boyunca tutar. Panel çalışırken rescue reddedilir; ikinci panel
+  örneği açılmaz. Gerekçe: iki süreç aynı depoya (`data/atlas.db`) yazar;
+  eşzamanlı iki yazıcı birbirinin değişikliklerini siler (oturum iadesi,
+  audit kaybı, eski parola hash'i).
 - UI framework'süz: düz ES module, `data-i18n` + `t(key, fallback)`; **en↔tr
   anahtar paritesi zorunlu** (`web/embed_test.go` bunu korur — yeni anahtar
   ekle iki dile de).

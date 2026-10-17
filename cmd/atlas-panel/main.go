@@ -10,12 +10,18 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"errors"
+	"flag"
 	"fmt"
+	"io"
 	"log"
+	"math/big"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 	"time"
 
@@ -24,6 +30,7 @@ import (
 	"github.com/atlas-panel/atlas/internal/config"
 	"github.com/atlas-panel/atlas/internal/db"
 	"github.com/atlas-panel/atlas/internal/ipc"
+	"github.com/atlas-panel/atlas/internal/models"
 	"github.com/atlas-panel/atlas/internal/rootmode"
 	"github.com/atlas-panel/atlas/internal/server"
 	"github.com/atlas-panel/atlas/internal/services"
@@ -46,10 +53,15 @@ func main() {
 		runPanel()
 	case "helper":
 		runHelper()
+	case "rescue":
+		if err := runRescue(os.Args[2:], os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "atlas-panel rescue:", err)
+			os.Exit(1)
+		}
 	case "version":
 		fmt.Println("atlas-panel", version)
 	default:
-		fmt.Fprintf(os.Stderr, "atlas-panel: unknown command %q (want \"helper\" or \"version\")\n", cmd)
+		fmt.Fprintf(os.Stderr, "atlas-panel: unknown command %q (want \"helper\", \"rescue\" or \"version\")\n", cmd)
 		os.Exit(2)
 	}
 }
@@ -64,10 +76,20 @@ func runPanel() {
 		log.Fatalf("panel: data dir: %v", err)
 	}
 
+	// Exclusive data-directory lock: refuses a second panel instance and
+	// keeps the rescue CLI from writing files this process would later
+	// overwrite from its in-memory state (design doc §13).
+	lock, err := db.AcquireDataDirLock(cfg.DataDir)
+	if err != nil {
+		log.Fatalf("panel: %v", err)
+	}
+	defer lock.Close()
+
 	store, err := db.Init(cfg.DataDir)
 	if err != nil {
 		log.Fatalf("panel: db: %v", err)
 	}
+	defer store.Close()
 
 	setup := auth.NewSetupManager(store, cfg.DataDir)
 	if !setup.IsSetupComplete() {
@@ -202,4 +224,144 @@ func runHelper() {
 		log.Fatalf("helper: %v", err)
 	}
 	log.Print("helper: shut down cleanly")
+}
+
+// runRescue implements the console-recovery flow (design doc §4,
+// "kurtarma konsolu"): reset the superuser password, TOTP and recovery
+// codes using local shell access. It is meant to be run on the server
+// console with the panel stopped — the data-directory lock makes a live
+// panel a hard refusal.
+func runRescue(args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("rescue", flag.ContinueOnError)
+	yes := fs.Bool("yes", false, "skip the interactive RESET confirmation (for automation)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
+	cfg, err := config.Load()
+	if err != nil {
+		return fmt.Errorf("config: %w", err)
+	}
+	if err := os.MkdirAll(cfg.DataDir, 0700); err != nil {
+		return fmt.Errorf("data dir: %w", err)
+	}
+
+	// The store (JSON or SQLite, depending on era) must never overwrite
+	// rescue's changes behind its back: rescue against a live panel would be
+	// reverted by the panel's next write (revoked sessions return, the
+	// RECOVERY_RESET entry vanishes, and the new password is never visible
+	// to the panel). Hold the lock for the whole recovery; refuse while a
+	// panel owns it.
+	lock, err := db.AcquireDataDirLock(cfg.DataDir)
+	if err != nil {
+		if errors.Is(err, db.ErrDataLocked) {
+			return fmt.Errorf("the panel is running — stop it first (systemctl stop atlas-panel), then run rescue again")
+		}
+		return fmt.Errorf("lock data dir: %w", err)
+	}
+	defer lock.Close()
+
+	store, err := db.Init(cfg.DataDir)
+	if err != nil {
+		return fmt.Errorf("db: %w", err)
+	}
+	defer store.Close()
+
+	// Locate the superuser account.
+	users, err := store.ListUsers()
+	if err != nil {
+		return fmt.Errorf("list users: %w", err)
+	}
+	var target *models.User
+	for i := range users {
+		if users[i].Role == models.RoleSuperuser {
+			target = &users[i]
+			break
+		}
+	}
+	if target == nil {
+		return fmt.Errorf("no superuser account exists yet — run the web setup instead")
+	}
+
+	// Confirm the destructive action: interactive TTY + typed "RESET",
+	// unless --yes was passed for automation.
+	if !*yes {
+		info, err := os.Stdin.Stat()
+		if err != nil || info.Mode()&os.ModeCharDevice == 0 {
+			return fmt.Errorf("refusing interactive confirmation without a TTY (use --yes)")
+		}
+		fmt.Fprintf(os.Stderr,
+			"This will reset superuser %q: new password, new recovery codes,\n"+
+				"TOTP disabled, all sessions revoked. Stop the panel first.\n"+
+				"Type RESET to continue: ", target.Username)
+		var line string
+		_, _ = fmt.Fscanln(os.Stdin, &line)
+		if strings.TrimSpace(line) != "RESET" {
+			return fmt.Errorf("confirmation not given, aborting")
+		}
+	}
+
+	// One-time password — printed exactly once, never stored in plaintext.
+	const pwLen = 24
+	const pwCharset = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
+	pw := make([]byte, pwLen)
+	for i := range pw {
+		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(pwCharset))))
+		if err != nil {
+			return fmt.Errorf("generate password: %w", err)
+		}
+		pw[i] = pwCharset[n.Int64()]
+	}
+
+	hash, err := auth.HashPasswordArgon2id(string(pw))
+	if err != nil {
+		return fmt.Errorf("hash password: %w", err)
+	}
+	codes, err := auth.GenerateRecoveryCodes(10)
+	if err != nil {
+		return fmt.Errorf("generate recovery codes: %w", err)
+	}
+
+	now := time.Now()
+	target.PasswordHash = hash
+	target.Salt = "" // argon2id PHC string embeds the salt
+	target.TOTPEnabled = false
+	target.TOTPSecret = ""
+	target.RecoveryCodes = codes
+	target.UpdatedAt = now
+	if err := store.UpdateUser(*target); err != nil {
+		return fmt.Errorf("update user: %w", err)
+	}
+
+	revoked, err := store.DeleteUserSessions(target.ID)
+	if err != nil {
+		return fmt.Errorf("revoke sessions: %w", err)
+	}
+	if err := store.EndRootSession(target.ID); err != nil && err != db.ErrNotFound {
+		return fmt.Errorf("end root session: %w", err)
+	}
+
+	// Tamper-evident record of the recovery reset.
+	if _, err := audit.NewLogger(store).Log(audit.LogEntry{
+		UserID:    target.ID,
+		Username:  target.Username,
+		EventCode: models.EventRecoveryReset,
+		Target:    target.Username,
+		Status:    "success",
+		IPAddress: "local",
+		Params:    map[string]string{"via": "cli"},
+	}); err != nil {
+		return fmt.Errorf("audit log: %w", err)
+	}
+
+	fmt.Fprintf(stdout, `
+Superuser %q has been reset.
+  Temporary password: %s
+  Recovery codes (shown once, store them safely):
+    %s
+  TOTP: disabled
+  Sessions revoked: %d
+Sign in and change the password immediately.
+`, target.Username, string(pw), strings.Join(codes, "\n    "), revoked)
+	return nil
 }

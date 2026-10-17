@@ -234,8 +234,9 @@ func TestServiceListAndActionFlow(t *testing.T) {
 	if after["active"] != true {
 		t.Fatalf("after.active = %v, want true", after["active"])
 	}
-	if body["reversible"] != true || body["undo_id"] == "" {
-		t.Fatalf("reversible/undo_id = %v/%v", body["reversible"], body["undo_id"])
+	if body["reversible"] != true || body["undo_id"] == "" || body["audit_id"] == "" {
+		t.Fatalf("reversible/undo_id/audit_id = %v/%v/%v",
+			body["reversible"], body["undo_id"], body["audit_id"])
 	}
 
 	// 5. Undo entry carries the inverse action.

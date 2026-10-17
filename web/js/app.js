@@ -48,6 +48,7 @@ const views = {
   login: document.getElementById("view-login"),
   dashboard: document.getElementById("view-dashboard"),
   services: document.getElementById("view-services"),
+  activity: document.getElementById("view-activity"),
 };
 
 function show(name) {
@@ -152,6 +153,7 @@ document.getElementById("nav").addEventListener("click", async (e) => {
   if (!btn) return;
   show(btn.dataset.view);
   if (btn.dataset.view === "services") await loadServices();
+  if (btn.dataset.view === "activity") await loadActivity();
 });
 
 // --- services ---------------------------------------------------------------
@@ -229,11 +231,23 @@ document.getElementById("services-list").addEventListener("click", async (e) => 
   btn.disabled = true;
   showError("services-error", "");
   try {
-    await api("/api/services/action", {
+    const res = await api("/api/services/action", {
       method: "POST",
       body: JSON.stringify({ unit: btn.dataset.unit, action: btn.dataset.action }),
     });
     await loadServices();
+    // Surface the undo affordance for a reversible, state-changing action
+    // (design doc §10); /api/undo works with the audit id.
+    const bar = document.getElementById("services-undo-bar");
+    if (res.reversible && res.audit_id) {
+      servicesLastUndo = res.audit_id;
+      document.getElementById("services-undo-text").textContent =
+        t("undo.barText", "Last action on {unit} is reversible.").replace("{unit}", btn.dataset.unit);
+      bar.hidden = false;
+    } else {
+      servicesLastUndo = null;
+      bar.hidden = true;
+    }
   } catch (err) {
     showError("services-error", err.message);
     btn.disabled = !rootActive;
@@ -241,6 +255,208 @@ document.getElementById("services-list").addEventListener("click", async (e) => 
 });
 
 document.getElementById("services-refresh").addEventListener("click", loadServices);
+
+document.getElementById("services-undo-btn").addEventListener("click", () => {
+  if (servicesLastUndo) openUndoDialog(servicesLastUndo, null);
+});
+
+// --- activity: audit trail with undo/redo (design doc §10, §17) --------------
+let activityPage = 1;
+let servicesLastUndo = null; // audit id of the last reversible service action
+let undoDialogAudit = "";
+let undoDialogOpener = null; // activity-row action button, when opened from one
+let undoDialogRedoable = false;
+
+function fmtTime(iso) {
+  const d = new Date(iso);
+  return isNaN(d) ? String(iso) : d.toLocaleString(lang);
+}
+
+async function loadActivity() {
+  showError("activity-error", "");
+  const box = document.getElementById("activity-list");
+  box.textContent = "";
+  try {
+    const res = await api(`/api/audit?page=${activityPage}&page_size=25`);
+    const entries = Array.isArray(res.entries) ? res.entries : [];
+    if (!entries.length) {
+      box.textContent = t("activity.empty", "No activity yet.");
+    } else {
+      for (const entry of entries) box.appendChild(activityRow(entry));
+    }
+    document.getElementById("activity-page-info").textContent =
+      t("activity.page", "Page {p} of {n} — {c} entries")
+        .replace("{p}", String(res.page))
+        .replace("{n}", String(res.total_pages))
+        .replace("{c}", String(res.total_count));
+    document.getElementById("activity-prev").disabled = (res.page || 1) <= 1;
+    document.getElementById("activity-next").disabled = (res.page || 1) >= (res.total_pages || 1);
+  } catch (err) {
+    showError("activity-error", err.message);
+  }
+}
+
+function activityRow(entry) {
+  const row = document.createElement("div");
+  row.className = "activity-row";
+
+  const info = document.createElement("div");
+  info.className = "activity-info";
+  const code = document.createElement("strong");
+  code.textContent = entry.event_code;
+  const meta = document.createElement("span");
+  meta.className = "muted";
+  meta.textContent = `${entry.username} → ${entry.target || "—"} · ${fmtTime(entry.timestamp)}`;
+  info.append(code, meta);
+
+  const status = document.createElement("span");
+  status.className = "badge" + (entry.status === "success" ? " badge-ok" : "");
+  status.textContent = t(`activity.status.${entry.status}`, entry.status || "?");
+
+  const actions = document.createElement("div");
+  actions.className = "activity-actions";
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "act-btn";
+  btn.dataset.auditId = entry.id;
+  // Only a successful action actually changed state, so only it can be
+  // undone; the server enforces this again.
+  setRowAction(btn, entry.status === "success" ? "undo" : "none");
+  actions.appendChild(btn);
+
+  row.append(info, status, actions);
+  return row;
+}
+
+function setRowAction(btn, mode) {
+  btn.dataset.mode = mode;
+  btn.hidden = mode === "none";
+  btn.disabled = false;
+  if (mode === "undo") btn.textContent = t("activity.undo", "Undo");
+  if (mode === "redo") btn.textContent = t("activity.redo", "Redo");
+}
+
+// undoError routes a message to the visible view's error line.
+function undoError(message) {
+  if (!views.activity.hidden) showError("activity-error", message);
+  else showError("services-error", message);
+}
+
+async function openUndoDialog(auditId, opener) {
+  undoDialogAudit = auditId;
+  undoDialogOpener = opener;
+  undoDialogRedoable = false;
+  const dialog = document.getElementById("undo-dialog");
+  document.getElementById("undo-dialog-conflict").hidden = true;
+  document.getElementById("undo-strategy-row").hidden = true;
+  document.getElementById("undo-strategy").value = "cancel";
+  const yes = document.getElementById("undo-dialog-yes");
+  yes.disabled = true;
+  document.getElementById("undo-dialog-desc").textContent = t("undo.loading", "Loading preview…");
+  dialog.hidden = false;
+  try {
+    const p = await api("/api/undo/preview", {
+      method: "POST",
+      body: JSON.stringify({ audit_log_id: auditId }),
+    });
+    const en = p.undo_entry || {};
+    document.getElementById("undo-dialog-desc").textContent =
+      t("undo.desc", "Undo {type}: {path}")
+        .replace("{type}", en.type || "?")
+        .replace("{path}", en.original_path || en.new_path || "—");
+    const warn = document.getElementById("undo-dialog-conflict");
+    if (p.root_required && !rootActive) {
+      warn.hidden = false;
+      warn.textContent = t("undo.rootRequired", "A root session is required for this action.");
+    }
+    if (p.conflict) {
+      warn.hidden = false;
+      warn.textContent = t("undo.conflict", "Conflict: {m}").replace("{m}", p.conflict.message);
+      document.getElementById("undo-strategy-row").hidden = false;
+    }
+    undoDialogRedoable = !!p.redoable;
+    yes.disabled = false;
+  } catch (err) {
+    dialog.hidden = true;
+    undoError(err.message);
+  }
+}
+
+document.getElementById("undo-dialog-no").addEventListener("click", () => {
+  document.getElementById("undo-dialog").hidden = true;
+});
+
+document.getElementById("undo-dialog-yes").addEventListener("click", async (e) => {
+  const btn = e.target;
+  btn.disabled = true;
+  const strategy = document.getElementById("undo-strategy").value;
+  try {
+    await api("/api/undo", {
+      method: "POST",
+      body: JSON.stringify({
+        audit_log_id: undoDialogAudit,
+        cascade: strategy === "cascade",
+        force: strategy === "force",
+      }),
+    });
+    document.getElementById("undo-dialog").hidden = true;
+    showError("activity-error", "");
+    showError("services-error", "");
+    if (undoDialogOpener) {
+      // Keep the row in place and flip it to Redo when the engine says the
+      // operation can be replayed.
+      setRowAction(undoDialogOpener, undoDialogRedoable ? "redo" : "none");
+    }
+    if (servicesLastUndo === undoDialogAudit) {
+      servicesLastUndo = null;
+      document.getElementById("services-undo-bar").hidden = true;
+    }
+    if (!views.services.hidden) await loadServices();
+  } catch (err) {
+    document.getElementById("undo-dialog").hidden = true;
+    if (err.status === 403) {
+      undoError(t("undo.rootRequired", "A root session is required for this action."));
+    } else if (err.status === 409) {
+      undoError(t("undo.conflict", "Conflict: {m}").replace("{m}", err.message));
+    } else {
+      undoError(err.message);
+    }
+  }
+  btn.disabled = false;
+});
+
+document.getElementById("activity-list").addEventListener("click", async (e) => {
+  const btn = e.target.closest(".act-btn");
+  if (!btn || btn.disabled) return;
+  if (btn.dataset.mode === "redo") {
+    btn.disabled = true;
+    try {
+      await api("/api/redo", {
+        method: "POST",
+        body: JSON.stringify({ audit_log_id: btn.dataset.auditId }),
+      });
+      showError("activity-error", "");
+      setRowAction(btn, "undo");
+    } catch (err) {
+      showError("activity-error", err.message);
+      btn.disabled = false;
+    }
+    return;
+  }
+  if (btn.dataset.mode === "undo") openUndoDialog(btn.dataset.auditId, btn);
+});
+
+document.getElementById("activity-refresh").addEventListener("click", loadActivity);
+document.getElementById("activity-prev").addEventListener("click", () => {
+  if (activityPage > 1) {
+    activityPage -= 1;
+    loadActivity();
+  }
+});
+document.getElementById("activity-next").addEventListener("click", () => {
+  activityPage += 1;
+  loadActivity();
+});
 
 async function enterDashboard(me) {
   document.getElementById("dash-user").textContent = me.username;
