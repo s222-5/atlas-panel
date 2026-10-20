@@ -1,0 +1,139 @@
+{
+  "packages": [
+    {
+      "name": "@xterm/xterm",
+      "version": "6.0.0",
+      "sha256": "908e66e04af6c8dc6b00dd3b54de088e2e81e5ed866284fd6c2fb3c2d1c7a3f6"
+    },
+    {
+      "name": "@xterm/addon-fit",
+      "version": "0.11.0",
+      "sha256": "26003b4517a132b64e4ff228fd88a5fda3fff5e606c76093f6dcff772e9ecec0"
+    },
+    {
+      "name": "@xterm/addon-web-links",
+      "version": "0.12.0",
+      "sha256": "bf463cfff1af4bb1903509830c62ed06bcd0589039f15ea5fba71d7bae5a86da"
+    },
+    {
+      "name": "@codemirror/autocomplete",
+      "version": "6.20.4",
+      "sha256": "40b9657b137284426bcd829cdee7dc78a748337de997a12b10b5c725f67aa0d0"
+    },
+    {
+      "name": "@codemirror/commands",
+      "version": "6.11.1",
+      "sha256": "f477f46d8c00278e1b387baebd53bd6556fd5f3c7401ebe2a05543600fcbff0f"
+    },
+    {
+      "name": "@codemirror/lang-css",
+      "version": "6.3.1",
+      "sha256": "48d29b0297b1afab1f4e6bfd80061749de46e7037e3f943f1ca355bc08af400e"
+    },
+    {
+      "name": "@codemirror/lang-html",
+      "version": "6.4.12",
+      "sha256": "1e0ee63c7507765866f069227481994a563510c1c3e1ae8ce7dcb90864783044"
+    },
+    {
+      "name": "@codemirror/lang-javascript",
+      "version": "6.2.5",
+      "sha256": "58578e6e8612d9f51da46b26c768970a956f6e10083254d7d0807db75a56710f"
+    },
+    {
+      "name": "@codemirror/lang-json",
+      "version": "6.0.2",
+      "sha256": "cf896487f9b2bc9fb0ca6331b84c3a20c7a12687f52ae41777d24ef719e1bcc3"
+    },
+    {
+      "name": "@codemirror/language",
+      "version": "6.13.1",
+      "sha256": "e711ec28da046f6c163e777c5466d8ac805ee9ef5f51c511e8729c6789be7f83"
+    },
+    {
+      "name": "@codemirror/lint",
+      "version": "6.9.7",
+      "sha256": "934a9dbd3dd10ea35e7dc3aa3a3cd0609edd53d040d4a44dac2cbf678592d691"
+    },
+    {
+      "name": "@codemirror/search",
+      "version": "6.7.2",
+      "sha256": "cea9bcf62e34f89f2a49bc5e37bcf6d4f32049892f5a0b1cbd0b8160094dec97"
+    },
+    {
+      "name": "@codemirror/state",
+      "version": "6.7.6",
+      "sha256": "91d75acc955ceeaf86af9396c11cda7694fe6222aac8427fa033d89eff5ac839"
+    },
+    {
+      "name": "@codemirror/streamparser",
+      "version": "6.0.0",
+      "sha256": "b4888c5ab40350e7a1747d765948a8fa45cfd127c479dd4cdef8097046efe14a"
+    },
+    {
+      "name": "@codemirror/view",
+      "version": "6.43.15",
+      "sha256": "f0d5921406f841d211fa0887aabf10626c47676bfc63a4abed2a4d207e27c5ac"
+    },
+    {
+      "name": "@lezer/common",
+      "version": "1.5.3",
+      "sha256": "a8854639c04adabe5e72c26fa2876475116dc099ae5aa02250a5a938bb5ea4ae"
+    },
+    {
+      "name": "@lezer/css",
+      "version": "1.3.9",
+      "sha256": "a30f775b84ea69446639127d996734917d58d39fc4965b1cc5c6d1cc49b92e89"
+    },
+    {
+      "name": "@lezer/highlight",
+      "version": "1.2.5",
+      "sha256": "e349eec1ff4382439c1e6286ae937e0203a8349c5192e2e133863391775ac7ff"
+    },
+    {
+      "name": "@lezer/html",
+      "version": "1.3.13",
+      "sha256": "3b5b2276cf2ef11fced6ac5624af47f0e44545dcdd2ffe1dc86d5c773c84e092"
+    },
+    {
+      "name": "@lezer/javascript",
+      "version": "1.5.6",
+      "sha256": "f82e3176800656e8ff920988be92b221a8526403f62c5eeadf055e090812ed4d"
+    },
+    {
+      "name": "@lezer/json",
+      "version": "1.0.3",
+      "sha256": "af9487c7c44816fc40e6c4b586c2cb1404f06fac4c71bedd07b5031675782fc1"
+    },
+    {
+      "name": "@lezer/lr",
+      "version": "1.4.11",
+      "sha256": "9499b81992aae73e3aef90396eb1469b143d35a37ec34ab9f3fe06300ab04e90"
+    },
+    {
+      "name": "@marijn/find-cluster-break",
+      "version": "1.0.4",
+      "sha256": "5d12b770b64d46632c84fcd18e1d4c09f195ed0f5dbc71f94a41f0af333eaeae"
+    },
+    {
+      "name": "codemirror",
+      "version": "6.0.2",
+      "sha256": "d2fc839b12c48f9f7e1405c39f8c4488628c306bfbec728b81cf95802c224ac6"
+    },
+    {
+      "name": "crelt",
+      "version": "1.0.7",
+      "sha256": "3542299c0278fdc26aceb2b13d31bffbcb89d7367706bbc457130e3fd103c03e"
+    },
+    {
+      "name": "style-mod",
+      "version": "4.1.4",
+      "sha256": "769073434ab698eb035cbaa9df5d028231c25d95bc7b8676a46d603fb2e89e39"
+    },
+    {
+      "name": "w3c-keyname",
+      "version": "2.2.8",
+      "sha256": "05d21484026d1f2dd842c843181e391e66d60f1d5dff292d562c3f40302dab36"
+    }
+  ]
+}

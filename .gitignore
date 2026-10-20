@@ -22,3 +22,15 @@ coverage.out
 .idea/
 .vscode/
 *.swp
+
+# Node (vendor hazırlık aracı için; projede package.json yok)
+node_modules/
+
+# Ortam değişkenleri / sırlar
+.env
+.env.*
+!.env.example
+
+# Vendor hazırlık aracının kesinti kalıntısı
+/web/.vendor-tmp/
+

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Files – archive and preview (dark)</title>
+<style>
+
+*{box-sizing:border-box}body{margin:0}
+.dk{--bg:#0e131a;--sf:#161d27;--sf2:#1f2937;--bd:#2a3546;--tx:#e7ecf3;--mu:#93a0b4;--ac:#5b9cff;--on:#06101f;--ok:#34c38f;--er:#f0616d;--rt:#ff9b3d}
+.lt{--bg:#f4f6f9;--sf:#ffffff;--sf2:#eef1f5;--bd:#dfe4ea;--tx:#17202b;--mu:#566274;--ac:#1f6feb;--on:#ffffff;--ok:#0f7a54;--er:#c9313d;--rt:#b45309}
+.app{position:relative;display:grid;grid-template-columns:224px 1fr;min-height:820px;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+.app.root{box-shadow:inset 0 3px 0 var(--rt)}
+.sb{background:var(--sf);border-right:1px solid var(--bd);padding:20px 12px;display:flex;flex-direction:column;gap:4px}
+.br{font-weight:700;font-size:18px;padding:0 10px 18px}
+.nv{display:flex;align-items:center;gap:10px;padding:10px;border-radius:8px;color:var(--mu);text-decoration:none}
+.nv.on{background:var(--sf2);color:var(--tx)}
+.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7}
+.me{margin-top:auto;padding:12px 10px 0;border-top:1px solid var(--bd);font-size:13px}
+.mn{display:flex;flex-direction:column;min-width:0}
+.tp{display:flex;align-items:center;gap:12px;padding:12px 28px;border-bottom:1px solid var(--bd);background:var(--sf)}
+.tp h1{font-size:18px;margin:0;flex:1}
+.ct{padding:24px 28px;display:flex;flex-direction:column;gap:20px}
+.cd{background:var(--sf);border:1px solid var(--bd);border-radius:12px;padding:16px}
+.cd h2{font-size:14px;margin:0 0 12px}
+.bt{background:var(--sf2);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:8px 14px;font:inherit;min-height:40px}
+.bt.p{background:var(--ac);border-color:var(--ac);color:var(--on);font-weight:600}
+.bt.r{background:transparent;border-color:var(--rt);color:var(--rt)}
+.mu{color:var(--mu)}.mo{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+table{width:100%;border-collapse:collapse}th{text-align:left;color:var(--mu);font-weight:500;font-size:12px;padding:8px 10px}td{padding:10px;border-top:1px solid var(--bd)}
+.pl{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;border:1px solid var(--bd)}
+.ok{color:var(--ok)}.er{color:var(--er)}.rt{color:var(--rt)}
+.bar{height:6px;border-radius:3px;background:var(--sf2);overflow:hidden;margin-top:10px}.bar i{display:block;height:100%;background:var(--ac)}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}.g2{display:grid;grid-template-columns:1.4fr 1fr;gap:16px}
+.rb{display:flex;align-items:center;gap:12px;padding:10px 28px;background:rgba(255,155,61,.14);border-bottom:1px solid var(--rt);color:var(--rt);font-weight:600}
+.ov{position:absolute;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center}
+.md{width:460px;background:var(--sf);border:1px solid var(--bd);border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:14px}
+.sel{background:var(--sf2)}.row{display:flex;gap:10px;align-items:center}
+.pn{background:var(--sf);border:1px solid var(--bd);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+.pn.act{border-color:var(--ac)}
+.ph{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--bd)}
+.ph .bt{min-height:34px;padding:4px 10px}
+.pf{padding:8px 12px;border-top:1px solid var(--bd);font-size:12px;color:var(--mu)}
+.cm{position:absolute;left:560px;top:430px;width:290px;background:var(--sf);border:1px solid var(--bd);border-radius:10px;padding:6px;box-shadow:0 12px 32px rgba(0,0,0,.28)}
+.mi{display:flex;justify-content:space-between;padding:8px 10px;border-radius:6px}
+.mi:first-child{background:var(--sf2)}
+.sp{height:1px;background:var(--bd);margin:6px 0}
+.td td{display:flex;align-items:center;gap:8px}
+.ab{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ab input{background:var(--sf);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:8px 12px;font:inherit;min-height:40px;width:220px}
+.on2{border-color:var(--ac);color:var(--ac)}
+.rl{width:44px;background:var(--sf);border:1px solid var(--bd);border-radius:12px;display:flex;flex-direction:column;align-items:center;padding:8px 0;gap:8px}
+.rl .bt{min-height:36px;padding:4px 8px}.rl span{writing-mode:vertical-rl;color:var(--mu);font-size:12px}
+.sg{display:inline-flex}.sg .bt{border-radius:0}.sg .bt:first-child{border-radius:8px 0 0 8px}.sg .bt:last-child{border-radius:0 8px 8px 0}
+.tr{padding:6px 8px;border-radius:6px;display:flex;gap:6px;color:var(--mu)}.tr.on{background:var(--sf2);color:var(--tx)}
+.tm{background:#0a0e14;color:#d7dde8;border:1px solid var(--bd);border-radius:12px;padding:16px;font:13px/1.6 ui-monospace,Menlo,Consolas,monospace;min-height:470px;white-space:pre}
+.tm b{color:#5fd39b;font-weight:600}.tm i{background:#d7dde8;color:#d7dde8}
+.tb{display:flex;gap:4px;align-items:center;border-bottom:1px solid var(--bd);background:var(--sf);padding:8px 28px 0}
+.tb span{padding:8px 14px;border-radius:8px 8px 0 0;color:var(--mu)}.tb .on{background:var(--bg);color:var(--tx);border:1px solid var(--bd);border-bottom:0}
+.hs{padding:8px 0;border-top:1px solid var(--bd)}
+.fl{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--mu)}
+.in{background:var(--bg);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:10px 12px;font:inherit;min-height:44px}
+.st{display:flex;gap:8px;font-size:12px}.st span{padding:4px 10px;border-radius:99px;border:1px solid var(--bd);color:var(--mu)}.st .on{border-color:var(--ac);color:var(--ac)}
+.ql{position:absolute;left:470px;top:230px;width:500px;background:var(--sf);border:1px solid var(--bd);border-radius:12px;box-shadow:0 16px 40px rgba(0,0,0,.3);overflow:hidden}
+.ql pre{margin:0;padding:14px 16px;font:13px/1.6 ui-monospace,Menlo,Consolas,monospace}
+
+</style>
+</head>
+<body>
+
+<div class="app dk" style="min-height: 820px"><div class="sb"><div class="br">Atlas</div><a class="nv" href="#"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h8v8H3zM13 3h8v5h-8zM13 11h8v10h-8zM3 14h8v7H3z"/></svg>Dashboard</a><a class="nv on" href="#"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z"/></svg>Files</a><a class="nv" href="#"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM7 10l3 2-3 2M12 15h5"/></svg>Terminal</a><a class="nv" href="#"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>Services</a><a class="nv" href="#"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5zM9 8h6M9 12h6M9 16h4"/></svg>Audit log</a><a class="nv" href="#"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>Accounts</a><div class="me">ali · Admin<br><span class="mu">Normal mode</span></div></div><div class="mn"><div class="tp"><h1>Files</h1><span class="pl">Normal mode</span><button class="bt r">Enter root mode</button></div><div class="ct"><div class="ab"><button class="bt p">Extract selected to right pane</button><button class="bt">Extract all</button><button class="bt">Download</button><span style="flex:1"></span><input type="search" placeholder="Search in archive" aria-label="Search in archive"><div class="sg"><button class="bt">Tree</button><button class="bt on2">Split</button></div></div><div style="display:grid;grid-template-columns:44px 1fr 1fr;gap:16px"><div class="rl"><button class="bt" aria-label="Open Tree">»</button><span>Tree</span></div><div class="pn act"><div class="ph"><button class="bt" aria-label="Up">↑</button><span class="mo" style="flex:1">/var/www/site/backup.tar.gz</span><button class="bt" aria-label="Sort">Name ▾</button></div><div class="rb" style="padding:8px 12px;background:rgba(91,156,255,.12);border-color:var(--ac);color:var(--ac)">Archive · read-only · 1,204 entries</div><table><tr><th>Name</th><th>Size</th><th>Modified</th></tr><tr><td><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z"/></svg> public</td><td>—</td><td>Oct 8</td></tr><tr><td><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z"/></svg> db</td><td>—</td><td>Oct 8</td></tr><tr class="sel"><td><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/></svg> config.json</td><td>1.1 KB</td><td>Oct 8</td></tr><tr><td><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/></svg> index.html</td><td>4.2 KB</td><td>Oct 8</td></tr><tr><td><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/></svg> README.md</td><td>2 KB</td><td>Oct 8</td></tr></table><div class="pf">1 of 5 selected · 1.1 KB</div></div><div class="pn"><div class="ph"><button class="bt" aria-label="Up">↑</button><span class="mo" style="flex:1">/home/ali/restore</span><button class="bt" aria-label="Sort">Name ▾</button></div><table><tr><th>Name</th><th>Size</th><th>Modified</th></tr><tr><td><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/></svg> notes.txt</td><td>2 KB</td><td>Oct 3</td></tr></table><div class="pf">1 item</div></div></div></div></div><div class="ql"><div class="ph"><b style="flex:1">config.json</b><span class="mu">1.1 KB · preview</span></div><pre>{
+  "site_name": "demo",
+  "port": 8080,
+  "debug": false
+}</pre><div class="pf">Showing the first 64 KB · Space to close</div></div></div>
+
+</body>
+</html>

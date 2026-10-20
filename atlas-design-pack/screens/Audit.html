@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Audit log (light)</title>
+<style>
+
+*{box-sizing:border-box}body{margin:0}
+.dk{--bg:#0e131a;--sf:#161d27;--sf2:#1f2937;--bd:#2a3546;--tx:#e7ecf3;--mu:#93a0b4;--ac:#5b9cff;--on:#06101f;--ok:#34c38f;--er:#f0616d;--rt:#ff9b3d}
+.lt{--bg:#f4f6f9;--sf:#ffffff;--sf2:#eef1f5;--bd:#dfe4ea;--tx:#17202b;--mu:#566274;--ac:#1f6feb;--on:#ffffff;--ok:#0f7a54;--er:#c9313d;--rt:#b45309}
+.app{position:relative;display:grid;grid-template-columns:224px 1fr;min-height:820px;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+.app.root{box-shadow:inset 0 3px 0 var(--rt)}
+.sb{background:var(--sf);border-right:1px solid var(--bd);padding:20px 12px;display:flex;flex-direction:column;gap:4px}
+.br{font-weight:700;font-size:18px;padding:0 10px 18px}
+.nv{display:flex;align-items:center;gap:10px;padding:10px;border-radius:8px;color:var(--mu);text-decoration:none}
+.nv.on{background:var(--sf2);color:var(--tx)}
+.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7}
+.me{margin-top:auto;padding:12px 10px 0;border-top:1px solid var(--bd);font-size:13px}
+.mn{display:flex;flex-direction:column;min-width:0}
+.tp{display:flex;align-items:center;gap:12px;padding:12px 28px;border-bottom:1px solid var(--bd);background:var(--sf)}
+.tp h1{font-size:18px;margin:0;flex:1}
+.ct{padding:24px 28px;display:flex;flex-direction:column;gap:20px}
+.cd{background:var(--sf);border:1px solid var(--bd);border-radius:12px;padding:16px}
+.cd h2{font-size:14px;margin:0 0 12px}
+.bt{background:var(--sf2);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:8px 14px;font:inherit;min-height:40px}
+.bt.p{background:var(--ac);border-color:var(--ac);color:var(--on);font-weight:600}
+.bt.r{background:transparent;border-color:var(--rt);color:var(--rt)}
+.mu{color:var(--mu)}.mo{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+table{width:100%;border-collapse:collapse}th{text-align:left;color:var(--mu);font-weight:500;font-size:12px;padding:8px 10px}td{padding:10px;border-top:1px solid var(--bd)}
+.pl{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;border:1px solid var(--bd)}
+.ok{color:var(--ok)}.er{color:var(--er)}.rt{color:var(--rt)}
+.bar{height:6px;border-radius:3px;background:var(--sf2);overflow:hidden;margin-top:10px}.bar i{display:block;height:100%;background:var(--ac)}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}.g2{display:grid;grid-template-columns:1.4fr 1fr;gap:16px}
+.rb{display:flex;align-items:center;gap:12px;padding:10px 28px;background:rgba(255,155,61,.14);border-bottom:1px solid var(--rt);color:var(--rt);font-weight:600}
+.ov{position:absolute;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center}
+.md{width:460px;background:var(--sf);border:1px solid var(--bd);border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:14px}
+.sel{background:var(--sf2)}.row{display:flex;gap:10px;align-items:center}
+
+</style>
+</head>
+<body>
+
+<div class="app lt" style="min-height: 820px"><div class="sb"><div class="br">Atlas</div><a class="nv" href="#"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h8v8H3zM13 3h8v5h-8zM13 11h8v10h-8zM3 14h8v7H3z"/></svg>Dashboard</a><a class="nv" href="#"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z"/></svg>Files</a><a class="nv" href="#"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM7 10l3 2-3 2M12 15h5"/></svg>Terminal</a><a class="nv" href="#"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>Services</a><a class="nv on" href="#"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5zM9 8h6M9 12h6M9 16h4"/></svg>Audit log</a><a class="nv" href="#"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>Accounts</a><div class="me">ali · Admin<br><span class="mu">Normal mode</span></div></div><div class="mn"><div class="tp"><h1>Audit log</h1><span class="mu">Your actions only · superuser sees all</span></div><div class="ct"><div class="row"><select class="bt" aria-label="User"><option>User: all</option></select><select class="bt" aria-label="Mode"><option>Mode: all</option></select><select class="bt" aria-label="Action"><option>Action: all</option></select><select class="bt" aria-label="Range"><option>Last 7 days</option></select><span style="flex:1"></span><button class="bt p">Undo to a point in time</button></div><div class="cd"><table><tr><th>Time</th><th>User</th><th>Mode</th><th>Action</th><th>Target</th><th>Result</th><th></th></tr><tr><td>14:32</td><td>ali</td><td><span class="pl rt">Root</span></td><td>Edited file</td><td><span class="mo">/etc/nginx/nginx.conf</span></td><td><span class="ok">Success</span></td><td><button class="bt">Undo</button></td></tr><tr><td>14:30</td><td>ali</td><td><span class="pl rt">Root</span></td><td>Entered root mode</td><td>—</td><td><span class="ok">Success</span></td><td>—</td></tr><tr><td>14:05</td><td>veli</td><td><span class="pl">Normal</span></td><td>Uploaded file</td><td><span class="mo">/var/www/site/backup.tar.gz</span></td><td><span class="ok">Success</span></td><td><button class="bt">Undo</button></td></tr><tr><td>13:48</td><td>veli</td><td><span class="pl">Normal</span></td><td>Deleted file</td><td><span class="mo">/var/www/site/old.html</span></td><td><span class="ok">Success</span></td><td><button class="bt">Undo</button></td></tr><tr><td>Oct 8, 17:20</td><td>sara</td><td><span class="pl rt">Root</span></td><td>Restarted service</td><td><span class="mo">postgresql</span></td><td><span class="ok">Success</span></td><td><span class="rt">Irreversible</span></td></tr><tr><td>Oct 6, 09:12</td><td>veli</td><td><span class="pl">Normal</span></td><td>Moved file</td><td><span class="mo">/home/veli/a.txt</span></td><td><span class="ok">Success</span></td><td><span class="mu">Expired</span></td></tr><tr><td>Oct 6, 09:01</td><td>mert</td><td><span class="pl">Normal</span></td><td>Login</td><td>—</td><td><span class="er">Failed</span></td><td>—</td></tr></table></div></div></div></div>
+
+</body>
+</html>

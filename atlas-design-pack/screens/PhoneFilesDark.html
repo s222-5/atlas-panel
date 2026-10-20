@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phone – files, selection (dark)</title>
+<style>
+
+*{box-sizing:border-box}body{margin:0}
+.dk{--tmb:#0a0e14;--tmt:#d7dde8;--tmg:#5fd39b;--bg:#0e131a;--sf:#161d27;--sf2:#1f2937;--bd:#2a3546;--tx:#e7ecf3;--mu:#93a0b4;--ac:#5b9cff;--on:#06101f;--ok:#34c38f;--er:#f0616d;--rt:#ff9b3d}
+.lt{--tmb:#fbfcfd;--tmt:#1b2430;--tmg:#0f7a54;--bg:#f4f6f9;--sf:#ffffff;--sf2:#eef1f5;--bd:#dfe4ea;--tx:#17202b;--mu:#566274;--ac:#1f6feb;--on:#ffffff;--ok:#0f7a54;--er:#c9313d;--rt:#b45309}
+.app{position:relative;display:grid;grid-template-columns:224px 1fr;min-height:820px;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+.app.root{box-shadow:inset 0 3px 0 var(--rt)}
+.sb{background:var(--sf);border-right:1px solid var(--bd);padding:20px 12px;display:flex;flex-direction:column;gap:4px}
+.br{font-weight:700;font-size:18px;padding:0 10px 18px}
+.nv{display:flex;align-items:center;gap:10px;padding:10px;border-radius:8px;color:var(--mu);text-decoration:none}
+.nv.on{background:var(--sf2);color:var(--tx)}
+.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7}
+.me{margin-top:auto;padding:12px 10px 0;border-top:1px solid var(--bd);font-size:13px}
+.mn{display:flex;flex-direction:column;min-width:0}
+.tp{display:flex;align-items:center;gap:12px;padding:12px 28px;border-bottom:1px solid var(--bd);background:var(--sf)}
+.tp h1{font-size:18px;margin:0;flex:1}
+.ct{padding:24px 28px;display:flex;flex-direction:column;gap:20px}
+.cd{background:var(--sf);border:1px solid var(--bd);border-radius:12px;padding:16px}
+.cd h2{font-size:14px;margin:0 0 12px}
+.bt{background:var(--sf2);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:8px 14px;font:inherit;min-height:40px}
+.bt.p{background:var(--ac);border-color:var(--ac);color:var(--on);font-weight:600}
+.bt.r{background:transparent;border-color:var(--rt);color:var(--rt)}
+.mu{color:var(--mu)}.mo{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+table{width:100%;border-collapse:collapse}th{text-align:left;color:var(--mu);font-weight:500;font-size:12px;padding:8px 10px}td{padding:10px;border-top:1px solid var(--bd)}
+.pl{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;border:1px solid var(--bd)}
+.ok{color:var(--ok)}.er{color:var(--er)}.rt{color:var(--rt)}
+.bar{height:6px;border-radius:3px;background:var(--sf2);overflow:hidden;margin-top:10px}.bar i{display:block;height:100%;background:var(--ac)}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}.g2{display:grid;grid-template-columns:1.4fr 1fr;gap:16px}
+.rb{display:flex;align-items:center;gap:12px;padding:10px 28px;background:rgba(255,155,61,.14);border-bottom:1px solid var(--rt);color:var(--rt);font-weight:600}
+.ov{position:absolute;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center}
+.md{width:460px;background:var(--sf);border:1px solid var(--bd);border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:14px}
+.sel{background:var(--sf2)}.row{display:flex;gap:10px;align-items:center}
+.pn{background:var(--sf);border:1px solid var(--bd);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+.pn.act{border-color:var(--ac)}
+.ph{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--bd)}
+.ph .bt{min-height:34px;padding:4px 10px}
+.pf{padding:8px 12px;border-top:1px solid var(--bd);font-size:12px;color:var(--mu)}
+.cm{position:absolute;left:560px;top:430px;width:290px;background:var(--sf);border:1px solid var(--bd);border-radius:10px;padding:6px;box-shadow:0 12px 32px rgba(0,0,0,.28)}
+.mi{display:flex;justify-content:space-between;padding:8px 10px;border-radius:6px}
+.mi:first-child{background:var(--sf2)}
+.sp{height:1px;background:var(--bd);margin:6px 0}
+.td td{display:flex;align-items:center;gap:8px}
+.ab{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ab input{background:var(--sf);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:8px 12px;font:inherit;min-height:40px;width:220px}
+.on2{border-color:var(--ac);color:var(--ac)}
+.rl{width:44px;background:var(--sf);border:1px solid var(--bd);border-radius:12px;display:flex;flex-direction:column;align-items:center;padding:8px 0;gap:8px}
+.rl .bt{min-height:36px;padding:4px 8px}.rl span{writing-mode:vertical-rl;color:var(--mu);font-size:12px}
+.sg{display:inline-flex}.sg .bt{border-radius:0}.sg .bt:first-child{border-radius:8px 0 0 8px}.sg .bt:last-child{border-radius:0 8px 8px 0}
+.tr{padding:6px 8px;border-radius:6px;display:flex;gap:6px;color:var(--mu)}.tr.on{background:var(--sf2);color:var(--tx)}
+.tm{background:var(--tmb);color:var(--tmt);border:1px solid var(--bd);border-radius:12px;padding:16px;font:13px/1.6 ui-monospace,Menlo,Consolas,monospace;min-height:470px;white-space:pre}
+.tm b{color:var(--tmg);font-weight:600}.tm i{background:var(--tmt);color:var(--tmt)}
+.tb{display:flex;gap:4px;align-items:center;border-bottom:1px solid var(--bd);background:var(--sf);padding:8px 28px 0}
+.tb span{padding:8px 14px;border-radius:8px 8px 0 0;color:var(--mu)}.tb .on{background:var(--bg);color:var(--tx);border:1px solid var(--bd);border-bottom:0}
+.hs{padding:8px 0;border-top:1px solid var(--bd)}
+.dv{position:relative;display:flex;flex-direction:column;width:390px;height:844px;overflow:hidden;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+.dv.root{box-shadow:inset 0 3px 0 var(--rt)}.dv .bt{min-height:44px}
+.mt{display:flex;align-items:center;gap:10px;padding:14px 16px;background:var(--sf);border-bottom:1px solid var(--bd);min-height:56px}.mt b{flex:1;font-size:17px}
+.mc{flex:1;overflow:hidden;padding:16px;display:flex;flex-direction:column;gap:12px}
+.bb{display:flex;background:var(--sf);border-top:1px solid var(--bd);padding:6px 0 18px}
+.bb a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:48px;color:var(--mu);text-decoration:none;font-size:11px}.bb a.on{color:var(--ac)}
+.m2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.li{display:flex;align-items:center;gap:12px;min-height:56px;padding:6px 12px;border-bottom:1px solid var(--bd)}.li .x{flex:1;min-width:0}
+.sh{position:absolute;left:0;right:0;bottom:0;background:var(--sf);border:1px solid var(--bd);border-radius:18px 18px 0 0;padding:20px 16px 28px;display:flex;flex-direction:column;gap:12px}
+.kb{height:250px;background:var(--sf2);display:flex;align-items:center;justify-content:center;color:var(--mu)}
+
+</style>
+</head>
+<body>
+
+<div class="dv dk" style="width: 390px; height: 844px"><div class="mt"><b>Files</b><span class="pl">Normal</span></div><div class="mc"><div class="row mo"><span class="mu">/var/www/</span><b>site</b></div><div class="row"><button class="bt">Folders</button><button class="bt">Transfers · 1</button></div><div class="cd" style="padding:0;overflow:hidden"><div class="li"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z"/></svg><div class="x"><div>assets</div><div class="mu">Oct 12</div></div><button class="bt" style="min-width:44px;padding:4px" aria-label="More">⋮</button></div><div class="li"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z"/></svg><div class="x"><div>uploads</div><div class="mu">Oct 14</div></div><button class="bt" style="min-width:44px;padding:4px" aria-label="More">⋮</button></div><div class="li"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/></svg><div class="x"><div>index.html</div><div class="mu">4.2 KB · Oct 13</div></div><button class="bt" style="min-width:44px;padding:4px" aria-label="More">⋮</button></div><div class="li"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/></svg><div class="x"><div>style.css</div><div class="mu">18 KB · Oct 13</div></div><button class="bt" style="min-width:44px;padding:4px" aria-label="More">⋮</button></div><div class="li" style="background:var(--sf2)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/></svg><div class="x"><div>backup.tar.gz</div><div class="mu">1.8 GB · Today 14:05</div></div><button class="bt" style="min-width:44px;padding:4px" aria-label="More">⋮</button></div><div class="li"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/></svg><div class="x"><div>config.json</div><div class="mu">1.1 KB · Oct 9</div></div><button class="bt" style="min-width:44px;padding:4px" aria-label="More">⋮</button></div></div></div><div style="background:var(--sf);border-top:1px solid var(--bd);padding:10px 16px 20px;display:flex;flex-direction:column;gap:8px"><div class="mu">1 selected · 1.8 GB</div><div class="row"><button class="bt" style="flex:1">Copy</button><button class="bt" style="flex:1">Move</button><button class="bt" style="flex:1">Delete</button><button class="bt" style="flex:1">More</button></div></div></div>
+
+</body>
+</html>

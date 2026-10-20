@@ -1,123 +1,112 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="lt layout-wide">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Atlas Panel</title>
+  <title>Atlas</title>
   <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/vendor/xterm/xterm.css">
+  <!-- Import map for vendored ESM libraries (kept in sync with web/vendor/import-map.json). -->
+  <script type="importmap">
+  {
+    "imports": {
+      "@codemirror/autocomplete": "/vendor/cm/@codemirror/autocomplete/dist/index.js",
+      "@codemirror/commands": "/vendor/cm/@codemirror/commands/dist/index.js",
+      "@codemirror/lang-css": "/vendor/cm/@codemirror/lang-css/dist/index.js",
+      "@codemirror/lang-html": "/vendor/cm/@codemirror/lang-html/dist/index.js",
+      "@codemirror/lang-javascript": "/vendor/cm/@codemirror/lang-javascript/dist/index.js",
+      "@codemirror/lang-json": "/vendor/cm/@codemirror/lang-json/dist/index.js",
+      "@codemirror/language": "/vendor/cm/@codemirror/language/dist/index.js",
+      "@codemirror/lint": "/vendor/cm/@codemirror/lint/dist/index.js",
+      "@codemirror/search": "/vendor/cm/@codemirror/search/dist/index.js",
+      "@codemirror/state": "/vendor/cm/@codemirror/state/dist/index.js",
+      "@codemirror/streamparser": "/vendor/cm/@codemirror/streamparser/dist/index.js",
+      "@codemirror/view": "/vendor/cm/@codemirror/view/dist/index.js",
+      "@lezer/common": "/vendor/cm/@lezer/common/dist/index.js",
+      "@lezer/css": "/vendor/cm/@lezer/css/dist/index.js",
+      "@lezer/highlight": "/vendor/cm/@lezer/highlight/dist/index.js",
+      "@lezer/html": "/vendor/cm/@lezer/html/dist/index.js",
+      "@lezer/javascript": "/vendor/cm/@lezer/javascript/dist/index.js",
+      "@lezer/json": "/vendor/cm/@lezer/json/dist/index.js",
+      "@lezer/lr": "/vendor/cm/@lezer/lr/dist/index.js",
+      "@marijn/find-cluster-break": "/vendor/cm/@marijn/find-cluster-break/src/index.js",
+      "@xterm/addon-fit": "/vendor/xterm/addon-fit.mjs",
+      "@xterm/addon-web-links": "/vendor/xterm/addon-web-links.mjs",
+      "@xterm/xterm": "/vendor/xterm/xterm.mjs",
+      "codemirror": "/vendor/cm/codemirror/dist/index.js",
+      "crelt": "/vendor/cm/crelt/index.js",
+      "style-mod": "/vendor/cm/style-mod/src/style-mod.js",
+      "w3c-keyname": "/vendor/cm/w3c-keyname/index.js"
+    }
+  }
+  </script>
 </head>
 <body>
-  <header class="bar">
-    <span class="logo">Atlas</span>
-    <nav id="nav" hidden>
-      <button type="button" class="nav-btn active" data-view="dashboard" data-i18n="nav.dashboard">Dashboard</button>
-      <button type="button" class="nav-btn" data-view="services" data-i18n="nav.services">Services</button>
-      <button type="button" class="nav-btn" data-view="activity" data-i18n="nav.activity">Activity</button>
-    </nav>
-    <span id="who" class="who"></span>
-  </header>
-
-  <main id="app">
-    <section id="view-setup" class="card" hidden>
-      <h1 data-i18n="setup.title">First-time setup</h1>
-      <p class="hint" data-i18n="setup.hint"></p>
-      <form id="setup-form">
-        <label><span data-i18n="setup.token">Setup token</span>
-          <input name="token" required autocomplete="off" spellcheck="false"></label>
-        <label><span data-i18n="setup.username">Username</span>
-          <input name="username" required minlength="3" autocomplete="username"></label>
-        <label><span data-i18n="setup.password">Password</span>
-          <input name="password" type="password" required minlength="12" autocomplete="new-password"></label>
-        <button type="submit" data-i18n="setup.submit">Create superuser</button>
-      </form>
-      <p class="error" id="setup-error" hidden></p>
-    </section>
-
-    <section id="view-login" class="card" hidden>
-      <h1 data-i18n="login.title">Sign in</h1>
-      <form id="login-form">
-        <label><span data-i18n="login.username">Username</span>
-          <input name="username" required autocomplete="username"></label>
-        <label><span data-i18n="login.password">Password</span>
-          <input name="password" type="password" required autocomplete="current-password"></label>
-        <label id="totp-row" hidden><span data-i18n="login.totp">2FA code</span>
-          <input name="totp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}"></label>
-        <button type="submit" data-i18n="login.submit">Sign in</button>
-      </form>
-      <p class="error" id="login-error" hidden></p>
-    </section>
-
-    <section id="view-dashboard" class="card" hidden>
-      <h1 data-i18n="dash.title">Dashboard</h1>
-      <p><span data-i18n="dash.user">Signed in as</span>
-        <strong id="dash-user"></strong> · <span id="dash-role"></span></p>
-      <p id="dash-root" class="root-active" hidden></p>
-      <div class="root-controls">
-        <button id="btn-root-show" hidden data-i18n="root.enable">Enable root mode</button>
-        <button id="btn-root-end" hidden data-i18n="root.end">End root mode now</button>
-        <form id="root-form" hidden>
-          <label><span data-i18n="root.password">Password</span>
-            <input name="password" type="password" required autocomplete="current-password"></label>
-          <label id="root-totp-row" hidden><span data-i18n="root.totp">2FA code</span>
-            <input name="totp" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code"></label>
-          <button type="submit" data-i18n="root.start">Start root mode</button>
-        </form>
-        <p class="error" id="root-error" hidden></p>
-      </div>
-      <p class="hint" data-i18n="dash.hint"></p>
-      <button id="logout" data-i18n="common.logout">Sign out</button>
-    </section>
-
-    <section id="view-services" class="card wide" hidden>
-      <h1 data-i18n="services.title">Services</h1>
-      <p class="hint" data-i18n="services.hint"></p>
-      <p id="services-root-warning" class="root-warning" data-i18n="root.required" hidden></p>
-      <div class="toolbar">
-        <button id="services-refresh" data-i18n="services.refresh">Refresh</button>
-      </div>
-      <div id="services-list" class="services-list"></div>
-      <p id="services-undo-bar" class="undo-bar" hidden>
-        <span id="services-undo-text"></span>
-        <button type="button" id="services-undo-btn" class="svc-btn" data-i18n="activity.undo">Undo</button>
-      </p>
-      <p class="error" id="services-error" hidden></p>
-    </section>
-
-    <section id="view-activity" class="card wide" hidden>
-      <h1 data-i18n="activity.title">Activity</h1>
-      <p class="hint" data-i18n="activity.hint"></p>
-      <div class="toolbar">
-        <button id="activity-refresh" data-i18n="activity.refresh">Refresh</button>
-      </div>
-      <div id="activity-list" class="activity-list"></div>
-      <p class="muted" id="activity-page-info"></p>
-      <div class="toolbar">
-        <button id="activity-prev" class="svc-btn" data-i18n="activity.prev">Previous</button>
-        <button id="activity-next" class="svc-btn" data-i18n="activity.next">Next</button>
-      </div>
-      <p class="error" id="activity-error" hidden></p>
-    </section>
-  </main>
-
-  <div id="undo-dialog" class="modal" hidden>
-    <div class="modal-box card">
-      <h2 data-i18n="undo.confirmTitle">Undo this action?</h2>
-      <p id="undo-dialog-desc"></p>
-      <p id="undo-dialog-conflict" class="root-warning" hidden></p>
-      <label id="undo-strategy-row" hidden>
-        <span data-i18n="undo.strategyLabel">Conflict strategy</span>
-        <select id="undo-strategy">
-          <option value="cancel" data-i18n="undo.strategyCancel">Cancel (do nothing)</option>
-          <option value="cascade" data-i18n="undo.strategyCascade">Also undo newer changes</option>
-          <option value="force" data-i18n="undo.strategyForce">Force (undo this only)</option>
-        </select>
-      </label>
-      <div class="modal-actions">
-        <button type="button" id="undo-dialog-yes" data-i18n="undo.confirmYes">Undo</button>
-        <button type="button" id="undo-dialog-no" data-i18n="common.cancel">Cancel</button>
+  <div id="app" class="app">
+    <div id="root-banner" class="rb" hidden>
+      <div class="rb-text"><strong data-i18n="root.modeRoot">Root mode</strong> <span id="root-seconds"></span></div>
+      <div class="rb-actions">
+        <button type="button" id="btn-root-extend" class="bt" data-i18n="root.extend">Extend</button>
+        <button type="button" id="btn-root-end" class="bt d" data-i18n="root.end">End now</button>
       </div>
     </div>
+
+    <aside id="sidebar" class="sb" hidden>
+      <div class="br">Atlas</div>
+      <nav id="nav">
+        <button type="button" class="nv on" data-view="dashboard">
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h8v8H3zM13 3h8v5h-8zM13 11h8v10h-8zM3 14h8v7H3z"/></svg>
+          <span data-i18n="nav.dashboard">Dashboard</span>
+        </button>
+        <button type="button" class="nv" data-view="files">
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z"/></svg>
+          <span data-i18n="nav.files">Files</span>
+        </button>
+        <button type="button" class="nv" data-view="terminal">
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM7 10l3 2-3 2M12 15h5"/></svg>
+          <span data-i18n="nav.terminal">Terminal</span>
+        </button>
+        <button type="button" class="nv" data-view="services">
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
+          <span data-i18n="nav.services">Services</span>
+        </button>
+        <button type="button" class="nv" data-view="activity">
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5zM9 8h6M9 12h6M9 16h4"/></svg>
+          <span data-i18n="nav.audit">Audit log</span>
+        </button>
+        <button type="button" class="nv" data-view="accounts" id="nav-accounts" hidden>
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
+          <span data-i18n="nav.accounts">Accounts</span>
+        </button>
+      </nav>
+      <div class="me"><span id="sb-user"></span> · <span id="sb-role"></span><br><span id="sb-mode" class="mu" data-i18n="root.modeNormal">Normal mode</span></div>
+    </aside>
+
+    <div class="mn">
+      <div class="tp">
+        <h1 id="page-title" data-i18n="dash.title">Dashboard</h1>
+        <div class="tp-actions">
+          <span id="tp-root-pill" class="pl rt" hidden></span>
+          <button type="button" id="btn-theme" class="bt" data-i18n="theme.toggle">Toggle theme</button>
+          <button type="button" id="btn-root-toggle" class="bt r" data-i18n="root.enable" hidden>Enter root mode</button>
+          <button type="button" id="btn-logout" class="bt" data-i18n="common.logout" hidden>Sign out</button>
+        </div>
+      </div>
+      <div id="view-container" class="ct"></div>
+    </div>
+
+    <div id="bottom-bar" class="bb">
+      <button type="button" data-view="dashboard"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h8v8H3zM13 3h8v5h-8zM13 11h8v10h-8zM3 14h8v7H3z"/></svg><span data-i18n="nav.dashboard">Dashboard</span></button>
+      <button type="button" data-view="files"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z"/></svg><span data-i18n="nav.files">Files</span></button>
+      <button type="button" data-view="terminal"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM7 10l3 2-3 2M12 15h5"/></svg><span data-i18n="nav.terminal">Terminal</span></button>
+      <button type="button" data-view="services"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg><span data-i18n="nav.services">Services</span></button>
+      <button type="button" data-view="activity"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg><span data-i18n="nav.audit">Audit log</span></button>
+    </div>
   </div>
+
+  <div id="root-modal" class="ov" hidden><div class="md"><h2 data-i18n="root.start">Start root mode</h2><p class="hint" data-i18n="root.required"></p><form id="root-form"><label><span data-i18n="root.password">Password</span><input name="password" type="password" required autocomplete="current-password"></label><label id="root-totp-row" hidden><span data-i18n="root.totp">2FA code</span><input name="totp" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code"></label><div class="modal-actions"><button type="submit" class="bt p" data-i18n="root.start">Start root mode</button><button type="button" id="btn-root-cancel" class="bt" data-i18n="common.cancel">Cancel</button></div><p class="error" id="root-error" hidden></p></form></div></div>
+
+  <div id="undo-modal" class="ov" hidden><div class="md"><h2 data-i18n="undo.confirmTitle">Undo this action?</h2><p id="undo-desc" class="mo"></p><p id="undo-conflict" class="root-warning" hidden></p><label id="undo-strategy-row" hidden><span data-i18n="undo.strategyLabel">Conflict strategy</span><select id="undo-strategy"><option value="cancel" data-i18n="undo.strategyCancel">Cancel (do nothing)</option><option value="cascade" data-i18n="undo.strategyCascade">Also undo newer changes</option><option value="force" data-i18n="undo.strategyForce">Force (undo this only)</option></select></label><div class="modal-actions"><button type="button" id="undo-yes" class="bt p" data-i18n="undo.confirmYes">Undo</button><button type="button" id="undo-no" class="bt" data-i18n="common.cancel">Cancel</button></div></div></div>
 
   <script type="module" src="/js/app.js"></script>
 </body>

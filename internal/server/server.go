@@ -113,7 +113,7 @@ func (s *Server) routes() {
 	// Static UI (embedded).
 	if s.opts.Static != nil {
 		mux.HandleFunc("GET /{$}", s.handleIndex)
-		for _, dir := range []string{"css", "js", "locales"} {
+		for _, dir := range []string{"css", "js", "locales", "vendor"} {
 			prefix := "/" + dir + "/"
 			sub, err := fs.Sub(s.opts.Static, dir)
 			if err != nil {

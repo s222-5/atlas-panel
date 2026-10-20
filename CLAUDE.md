@@ -173,6 +173,39 @@ Tamamlanan (gofmt + vet + test + race ile doğrulanmış):
       reddini veriyor; doküman son hizası (README/CLAUDE.md SQLite +
       argon2id notları), tek commit
 
+### ✅ Vendor + kabuk onarımı — 20 Eki (frontend P2 devam)
+
+- [x] `web/index.html` bozuk kayıt **onarıldı** ve design-pack kabuğuna göre
+      yeniden yazıldı: sidebar (dashboard/files/terminal/services/activity/
+      accounts), topbar (`#page-title`, `#btn-theme`, `#tp-root-pill`,
+      `#btn-root-toggle`, `#btn-logout`), `<main>` + **`#view-container`**
+      (router'ın mount noktası — önce yoktu, UI ölüydü), bottom bar (compact),
+      root banner + root/undo modalları, inline **import map** + `xterm.css`.
+- [x] Vendor (build adımı yok, runtime indirme yok): `scripts/vendor-prepare.mjs`
+      `registry.npmjs.org`'dan indirdi — `@xterm/xterm` **6.0.0** (ESM `.mjs`),
+      `@xterm/addon-fit` 0.11.0, `@xterm/addon-web-links` 0.12.0, `codemirror`
+      **6.0.2** + `@codemirror/lang-{html,javascript,css,json}` ve transitive
+      kapanım (toplam **27 paket**, ~3 MB, `.map/.cjs/.ts` arındırılmış) →
+      `web/vendor/{xterm,cm}` + `import-map.json` + `MANIFEST.json` (sha256).
+      Doküman: `docs/vendor-prepare.md`. Not: npm `npmmirror` aynası bozuk
+      (ECONNRESET) — araç doğrudan `registry.npmjs.org` kullanır.
+- [x] Go entegrasyonu: `web/embed.go` `//go:embed … vendor`;
+      `internal/server/server.go` statik ön ek listesine `vendor` eklendi
+      (yoksa `/vendor/*` 404).
+- [x] `views/terminal.js`: gerçek `Terminal` + `FitAddon` + `WebLinksAddon`
+      (tema renkleri `--tmb/--tmt/--tmg`); PTY backend'i (`internal/terminal`
+      hâlâ boş) olmadığı için "bağlantısız konsol" durumu.
+      `views/files.js`: CodeMirror 6 smoke (`basicSetup` + `lang-html`,
+      CSS-değişken temasi) — dosya backend'i (`internal/filemanager`) yok.
+- [x] `web/embed_test.go`: vendor dosya varlık listesi +
+      **`TestImportMapTargetsExist`** (import map ↔ embed FS ↔ index.html
+      inline senkronu); yeni locale anahtarları `files.backendPending`,
+      `terminal.backendPending` (en+tr).
+- [x] Doğrulama: `gofmt`/`vet`/`build` temiz, `go test ./...` tamamen geçti,
+      `node --check` tüm JS; **canlı smoke**: panel temp dizinde, tüm
+      `/vendor/...` yolları **200**, index `view-container` + import map
+      içeriyor.
+
 ### Göç algoritması (D için hazır tarif — uygulayıcı notu)
 
 `migrate.go` içinde, `db.Init` SQLite deposuna taşındığında otomatik çalışır;

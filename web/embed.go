@@ -9,5 +9,5 @@ import "embed"
 
 // FS holds the embedded front-end files: index.html, css/, js/ and locales/.
 //
-//go:embed index.html css js locales
+//go:embed index.html css js locales vendor
 var FS embed.FS

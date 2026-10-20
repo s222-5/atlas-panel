@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard (light)</title>
+<style>
+
+*{box-sizing:border-box}body{margin:0}
+.dk{--tmb:#0a0e14;--tmt:#d7dde8;--tmg:#5fd39b;--bg:#0e131a;--sf:#161d27;--sf2:#1f2937;--bd:#2a3546;--tx:#e7ecf3;--mu:#93a0b4;--ac:#5b9cff;--on:#06101f;--ok:#34c38f;--er:#f0616d;--rt:#ff9b3d}
+.lt{--tmb:#fbfcfd;--tmt:#1b2430;--tmg:#0f7a54;--bg:#f4f6f9;--sf:#ffffff;--sf2:#eef1f5;--bd:#dfe4ea;--tx:#17202b;--mu:#566274;--ac:#1f6feb;--on:#ffffff;--ok:#0f7a54;--er:#c9313d;--rt:#b45309}
+.app{position:relative;display:grid;grid-template-columns:224px 1fr;min-height:820px;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+.app.root{box-shadow:inset 0 3px 0 var(--rt)}
+.sb{background:var(--sf);border-right:1px solid var(--bd);padding:20px 12px;display:flex;flex-direction:column;gap:4px}
+.br{font-weight:700;font-size:18px;padding:0 10px 18px}
+.nv{display:flex;align-items:center;gap:10px;padding:10px;border-radius:8px;color:var(--mu);text-decoration:none}
+.nv.on{background:var(--sf2);color:var(--tx)}
+.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7}
+.me{margin-top:auto;padding:12px 10px 0;border-top:1px solid var(--bd);font-size:13px}
+.mn{display:flex;flex-direction:column;min-width:0}
+.tp{display:flex;align-items:center;gap:12px;padding:12px 28px;border-bottom:1px solid var(--bd);background:var(--sf)}
+.tp h1{font-size:18px;margin:0;flex:1}
+.ct{padding:24px 28px;display:flex;flex-direction:column;gap:20px}
+.cd{background:var(--sf);border:1px solid var(--bd);border-radius:12px;padding:16px}
+.cd h2{font-size:14px;margin:0 0 12px}
+.bt{background:var(--sf2);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:8px 14px;font:inherit;min-height:40px}
+.bt.p{background:var(--ac);border-color:var(--ac);color:var(--on);font-weight:600}
+.bt.r{background:transparent;border-color:var(--rt);color:var(--rt)}
+.mu{color:var(--mu)}.mo{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+table{width:100%;border-collapse:collapse}th{text-align:left;color:var(--mu);font-weight:500;font-size:12px;padding:8px 10px}td{padding:10px;border-top:1px solid var(--bd)}
+.pl{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;border:1px solid var(--bd)}
+.ok{color:var(--ok)}.er{color:var(--er)}.rt{color:var(--rt)}
+.bar{height:6px;border-radius:3px;background:var(--sf2);overflow:hidden;margin-top:10px}.bar i{display:block;height:100%;background:var(--ac)}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}.g2{display:grid;grid-template-columns:1.4fr 1fr;gap:16px}
+.rb{display:flex;align-items:center;gap:12px;padding:10px 28px;background:rgba(255,155,61,.14);border-bottom:1px solid var(--rt);color:var(--rt);font-weight:600}
+.ov{position:absolute;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center}
+.md{width:460px;background:var(--sf);border:1px solid var(--bd);border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:14px}
+.sel{background:var(--sf2)}.row{display:flex;gap:10px;align-items:center}
+
+</style>
+</head>
+<body>
+
+<div class="app lt" style="min-height: 820px"><div class="sb"><div class="br">Atlas</div><a class="nv on" href="#"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h8v8H3zM13 3h8v5h-8zM13 11h8v10h-8zM3 14h8v7H3z"/></svg>Dashboard</a><a class="nv" href="#"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z"/></svg>Files</a><a class="nv" href="#"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM7 10l3 2-3 2M12 15h5"/></svg>Terminal</a><a class="nv" href="#"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>Services</a><a class="nv" href="#"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5zM9 8h6M9 12h6M9 16h4"/></svg>Audit log</a><a class="nv" href="#"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>Accounts</a><div class="me">ali · Admin<br><span class="mu">Normal mode</span></div></div><div class="mn"><div class="tp"><h1>Dashboard</h1><button class="bt r">Enter root mode</button></div><div class="ct"><div class="g4"><div class="cd"><div class="mu">CPU</div><div style="font-size:22px;font-weight:600;margin-top:4px">23%</div><div class="bar"><i style="width:23%"></i></div></div><div class="cd"><div class="mu">Memory</div><div style="font-size:22px;font-weight:600;margin-top:4px">5.1 / 16 GB</div><div class="bar"><i style="width:32%"></i></div></div><div class="cd"><div class="mu">Disk</div><div style="font-size:22px;font-weight:600;margin-top:4px">212 / 500 GB</div><div class="bar"><i style="width:42%"></i></div></div><div class="cd"><div class="mu">Network</div><div style="font-size:22px;font-weight:600;margin-top:4px">↓ 12 Mb/s · ↑ 3 Mb/s</div><div class="mu" style="margin-top:10px">Last 5 minutes</div></div></div><div class="g2"><div class="cd"><h2>Services</h2><div class="row" style="justify-content:space-between;padding:10px 0;border-top:1px solid var(--bd)"><span class="mo">nginx</span><span class="ok">● Running</span></div><div class="row" style="justify-content:space-between;padding:10px 0;border-top:1px solid var(--bd)"><span class="mo">postgresql</span><span class="ok">● Running</span></div><div class="row" style="justify-content:space-between;padding:10px 0;border-top:1px solid var(--bd)"><span class="mo">cron</span><span class="ok">● Running</span></div><div class="row" style="justify-content:space-between;padding:10px 0;border-top:1px solid var(--bd)"><span class="mo">atlas-panel</span><span class="ok">● Running</span></div></div><div style="display:flex;flex-direction:column;gap:16px"><div class="cd"><h2>Quick actions</h2><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><button class="bt">Restart service</button><button class="bt">Open port</button><button class="bt">Add user</button><button class="bt">Create backup</button></div></div><div class="cd"><h2>Recent activity</h2><div style="padding:10px 0;border-top:1px solid var(--bd)">veli uploaded <span class="mo">backup.tar.gz</span><div class="mu">2 min ago · Normal</div></div><div style="padding:10px 0;border-top:1px solid var(--bd)">ali edited <span class="mo">nginx.conf</span><div class="mu">14:32 · <span class="rt">Root</span></div></div></div></div></div></div></div></div>
+
+</body>
+</html>
