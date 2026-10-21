@@ -14,6 +14,10 @@ export async function api(path, options = {}) {
     'X-CSRF-Token': csrfToken(),
     ...(options.headers || {}),
   };
+  // Multipart uploads set their own boundary; never force JSON there.
+  if (options.body instanceof FormData) {
+    delete headers['Content-Type'];
+  }
 
   const res = await fetch(path, {
     credentials: 'same-origin',

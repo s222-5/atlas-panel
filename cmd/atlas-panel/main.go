@@ -29,6 +29,7 @@ import (
 	"github.com/atlas-panel/atlas/internal/auth"
 	"github.com/atlas-panel/atlas/internal/config"
 	"github.com/atlas-panel/atlas/internal/db"
+	"github.com/atlas-panel/atlas/internal/filemanager"
 	"github.com/atlas-panel/atlas/internal/ipc"
 	"github.com/atlas-panel/atlas/internal/models"
 	"github.com/atlas-panel/atlas/internal/rootmode"
@@ -131,6 +132,11 @@ func runPanel() {
 			ipc.ServiceActionRequest{Unit: unit, Action: action}, &resp)
 	})
 
+	fm, err := filemanager.New(cfg.FileRoots, filemanager.DefaultLimits())
+	if err != nil {
+		log.Fatalf("panel: file manager: %v", err)
+	}
+
 	srv, err := server.New(server.Options{
 		Cfg:      cfg,
 		Store:    store,
@@ -140,6 +146,7 @@ func runPanel() {
 		Root:     rootMgr,
 		IPC:      ipcClient,
 		Undo:     undoEngine,
+		Files:    fm,
 		Static:   web.FS,
 	})
 	if err != nil {

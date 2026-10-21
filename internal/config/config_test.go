@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"testing"
 	"time"
@@ -192,7 +193,7 @@ func TestSetIgnoresUnknownKey(t *testing.T) {
 	c := DefaultConfig()
 	want := *c
 	c.set("bogus_key", "value")
-	if *c != want {
+	if !reflect.DeepEqual(*c, want) {
 		t.Fatal("unknown key changed the config")
 	}
 }

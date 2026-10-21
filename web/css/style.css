@@ -155,3 +155,35 @@ td { padding: 10px; border-top: 1px solid var(--bd); }
 :root.layout-compact .activity-row { grid-template-columns: 1fr auto; }
 :root.layout-compact .activity-row > .mo { grid-column: 1 / -1; }
 
+/* --- Files view (§8.2) --- */
+.crumb { display: flex; gap: 4px; align-items: center; flex-wrap: wrap;
+  font-size: 13px; margin: 4px 0 12px; }
+.crumb button { background: none; border: none; color: var(--ac);
+  font: inherit; cursor: pointer; padding: 6px 8px; min-height: 32px;
+  border-radius: 6px; }
+.crumb button:hover { background: var(--sf2); }
+.crumb .sep { color: var(--mu); }
+.frow { display: grid; grid-template-columns: 32px 24px 1fr auto auto auto;
+  gap: 10px; align-items: center; padding: 8px 10px;
+  border-bottom: 1px solid var(--bd); font-size: 13px; border-radius: 8px; }
+.frow:hover { background: var(--sf2); }
+.frow.sel { background: var(--sf2); outline: 1px solid var(--ac); }
+.frow input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--ac); }
+.frow .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  cursor: pointer; }
+.frow .nm:hover { color: var(--ac); }
+.frow .ic { color: var(--mu); font-size: 15px; width: 24px; text-align: center; }
+.fprev { white-space: pre-wrap; word-break: break-word; font-size: 13px;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  max-height: 320px; overflow: auto; background: var(--sf2);
+  border-radius: 8px; padding: 12px; margin-top: 12px; }
+.fprev img { max-width: 100%; border-radius: 8px; }
+.fedit { border: 1px solid var(--bd); border-radius: 8px; overflow: hidden;
+  min-height: 240px; margin-top: 12px; }
+.fmodal { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.55);
+  display: flex; align-items: center; justify-content: center; }
+.fmodal[hidden] { display: none; }
+.fmodal .md { width: 420px; }
+:root.layout-compact .frow { grid-template-columns: 32px 24px 1fr auto; }
+:root.layout-compact .frow .fmode, :root.layout-compact .frow .fmtime { display: none; }
+

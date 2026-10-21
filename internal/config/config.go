@@ -24,6 +24,11 @@ type Config struct {
 	DataDir    string `json:"data_dir"`
 	SocketPath string `json:"socket_path"`
 
+	// File manager (design doc §8.2) — absolute roots the panel may browse.
+	// Empty means "/": the panel process's OS permissions are the boundary.
+	// YAML/env value is comma-separated (e.g. "/srv,/home").
+	FileRoots []string `json:"file_roots"`
+
 	// Sessions
 	SessionLifetime   time.Duration `json:"session_lifetime"`
 	InactivityTimeout time.Duration `json:"inactivity_timeout"`
@@ -131,6 +136,7 @@ func (c *Config) applyEnv() {
 		"ATLAS_TLS_KEY":             "tls_key_file",
 		"ATLAS_DATA_DIR":            "data_dir",
 		"ATLAS_SOCKET_PATH":         "socket_path",
+		"ATLAS_FILE_ROOTS":          "file_roots",
 		"ATLAS_SESSION_LIFETIME":    "session_lifetime",
 		"ATLAS_INACTIVITY_TIMEOUT":  "inactivity_timeout",
 		"ATLAS_ROOT_MODE_DURATION":  "root_mode_default_duration",
@@ -159,6 +165,13 @@ func (c *Config) set(key, val string) {
 		c.DataDir = val
 	case "socket_path":
 		c.SocketPath = val
+	case "file_roots":
+		c.FileRoots = nil
+		for _, r := range strings.Split(val, ",") {
+			if r = strings.TrimSpace(r); r != "" {
+				c.FileRoots = append(c.FileRoots, r)
+			}
+		}
 	case "session_lifetime":
 		if d, err := time.ParseDuration(val); err == nil {
 			c.SessionLifetime = d

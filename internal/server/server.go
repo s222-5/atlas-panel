@@ -16,6 +16,7 @@ import (
 	"github.com/atlas-panel/atlas/internal/auth"
 	"github.com/atlas-panel/atlas/internal/config"
 	"github.com/atlas-panel/atlas/internal/db"
+	"github.com/atlas-panel/atlas/internal/filemanager"
 	"github.com/atlas-panel/atlas/internal/ipc"
 	"github.com/atlas-panel/atlas/internal/models"
 	"github.com/atlas-panel/atlas/internal/rootmode"
@@ -43,6 +44,7 @@ type Options struct {
 	Root     *rootmode.Manager
 	IPC      *ipc.Client
 	Undo     *undo.Engine
+	Files    *filemanager.Manager
 	Static   fs.FS
 }
 
@@ -109,6 +111,28 @@ func (s *Server) routes() {
 	mux.Handle("POST /api/undo/preview", s.withAuth(s.csrf(http.HandlerFunc(s.handleUndoPreview))))
 	mux.Handle("POST /api/undo", s.withAuth(s.csrf(http.HandlerFunc(s.handleUndoExecute))))
 	mux.Handle("POST /api/redo", s.withAuth(s.csrf(http.HandlerFunc(s.handleRedoExecute))))
+
+	// Files (design doc §8.2/§8.3) — reads and mutations.
+	mux.Handle("GET /api/files/list", s.withAuth(http.HandlerFunc(s.handleFileList)))
+	mux.Handle("GET /api/files/stat", s.withAuth(http.HandlerFunc(s.handleFileStat)))
+	mux.Handle("GET /api/files/read", s.withAuth(http.HandlerFunc(s.handleFileRead)))
+	mux.Handle("GET /api/files/preview", s.withAuth(http.HandlerFunc(s.handleFilePreview)))
+	mux.Handle("GET /api/files/search", s.withAuth(http.HandlerFunc(s.handleFileSearch)))
+	mux.Handle("GET /api/files/download", s.withAuth(http.HandlerFunc(s.handleFileDownload)))
+	mux.Handle("GET /api/files/archive", s.withAuth(http.HandlerFunc(s.handleArchiveList)))
+	mux.Handle("POST /api/files/write", s.withAuth(s.csrf(http.HandlerFunc(s.handleFileWrite))))
+	mux.Handle("POST /api/files/mkdir", s.withAuth(s.csrf(http.HandlerFunc(s.handleFileMkdir))))
+	mux.Handle("POST /api/files/rename", s.withAuth(s.csrf(http.HandlerFunc(s.handleFileRenamePath))))
+	mux.Handle("POST /api/files/move", s.withAuth(s.csrf(http.HandlerFunc(s.handleFileMove))))
+	mux.Handle("POST /api/files/copy", s.withAuth(s.csrf(http.HandlerFunc(s.handleFileCopy))))
+	mux.Handle("POST /api/files/delete", s.withAuth(s.csrf(http.HandlerFunc(s.handleFileDelete))))
+	mux.Handle("POST /api/files/chmod", s.withAuth(s.csrf(http.HandlerFunc(s.handleFileChmod))))
+	mux.Handle("POST /api/files/chown", s.withAuth(s.csrf(http.HandlerFunc(s.handleFileChown))))
+	mux.Handle("POST /api/files/upload", s.withAuth(s.csrf(http.HandlerFunc(s.handleFileUpload))))
+	mux.Handle("POST /api/files/archive/extract",
+		s.withAuth(s.csrf(http.HandlerFunc(s.handleArchiveExtract))))
+	mux.Handle("POST /api/files/archive/create",
+		s.withAuth(s.csrf(http.HandlerFunc(s.handleArchiveCreate))))
 
 	// Static UI (embedded).
 	if s.opts.Static != nil {
