@@ -5,6 +5,8 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strconv"
+	"strings"
 
 	"github.com/atlas-panel/atlas/internal/audit"
 	"github.com/atlas-panel/atlas/internal/filemanager"
@@ -104,6 +106,141 @@ func (s *Server) handleFileList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"entries": entries})
+}
+
+// handleTrashList lists the entries of the trash box (§8.2 çöp kutusu).
+func (s *Server) handleTrashList(w http.ResponseWriter, r *http.Request) {
+	if !s.requireFiles(w) {
+		return
+	}
+	if userFromContext(r) == nil {
+		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	entries, err := s.opts.Files.ListTrash()
+	if err != nil {
+		s.writeFmError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"entries": entries})
+}
+
+// handleTrashMove moves a path into the trash box (§8.2 çöp kutusu).
+func (s *Server) handleTrashMove(w http.ResponseWriter, r *http.Request) {
+	if !s.requireFiles(w) {
+		return
+	}
+	user := s.fileUser(w, r)
+	if user == nil {
+		return
+	}
+	var req filePathRequest
+	if err := decodeJSON(w, r, &req); err != nil || strings.TrimSpace(req.Path) == "" {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	trashPath, err := s.opts.Files.Trash(req.Path)
+	if err != nil {
+		s.writeFmError(w, err)
+		return
+	}
+	entry := s.fileAudit(r, user, models.EventFileDelete, req.Path, "success",
+		map[string]string{"kind": "trash", "trash_path": trashPath})
+	undoRef := s.fileUndoRef(func(id string) error {
+		return s.opts.Undo.RecordFileRename(id, trashPath, req.Path)
+	}, entry)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"trash_path": trashPath, "reversible": undoRef != "",
+		"undo_id": undoRef, "audit_id": auditIDOf(entry),
+	})
+}
+
+// handleTrashRestore moves an entry back out of the trash box.
+func (s *Server) handleTrashRestore(w http.ResponseWriter, r *http.Request) {
+	if !s.requireFiles(w) {
+		return
+	}
+	user := s.fileUser(w, r)
+	if user == nil {
+		return
+	}
+	var req struct {
+		Path string `json:"path"`
+		Dest string `json:"dest"`
+	}
+	if err := decodeJSON(w, r, &req); err != nil || strings.TrimSpace(req.Path) == "" {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	dest := strings.TrimSpace(req.Dest)
+	if dest == "" {
+		dest = s.opts.Files.Roots()[0]
+	}
+	restored, err := s.opts.Files.Restore(req.Path, dest)
+	if err != nil {
+		s.writeFmError(w, err)
+		return
+	}
+	entry := s.fileAudit(r, user, models.EventFileCreate, restored, "success",
+		map[string]string{"kind": "restore", "from": req.Path})
+	undoRef := s.fileUndoRef(func(id string) error {
+		return s.opts.Undo.RecordFileRename(id, restored, req.Path)
+	}, entry)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"path": restored, "reversible": undoRef != "",
+		"undo_id": undoRef, "audit_id": auditIDOf(entry),
+	})
+}
+
+// handleTrashEmpty removes every entry of the trash box.
+func (s *Server) handleTrashEmpty(w http.ResponseWriter, r *http.Request) {
+	if !s.requireFiles(w) {
+		return
+	}
+	user := s.fileUser(w, r)
+	if user == nil {
+		return
+	}
+	removed, err := s.opts.Files.EmptyTrash()
+	if err != nil {
+		s.writeFmError(w, err)
+		return
+	}
+	entry := s.fileAudit(r, user, models.EventFileDelete, s.opts.Files.TrashDir(),
+		"success", map[string]string{"kind": "empty_trash",
+			"count": strconv.Itoa(removed)})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"removed": removed, "reversible": false, "audit_id": auditIDOf(entry),
+	})
+}
+
+// handleFileTree returns the folder tree under a root (§8.2 klasör ağacı).
+func (s *Server) handleFileTree(w http.ResponseWriter, r *http.Request) {
+	if !s.requireFiles(w) {
+		return
+	}
+	if userFromContext(r) == nil {
+		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	q := r.URL.Query()
+	path := q.Get("path")
+	if path == "" {
+		writeError(w, http.StatusBadRequest, "path is required")
+		return
+	}
+	depth := 3
+	if v := q.Get("depth"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 && n <= 8 {
+			depth = n
+		}
+	}
+	nodes, err := s.opts.Files.Tree(path, depth, 2000)
+	if err != nil {
+		s.writeFmError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"tree": nodes})
 }
 
 // handleFileStat returns metadata for one path.

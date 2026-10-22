@@ -20,6 +20,7 @@ import (
 	"github.com/atlas-panel/atlas/internal/ipc"
 	"github.com/atlas-panel/atlas/internal/models"
 	"github.com/atlas-panel/atlas/internal/rootmode"
+	"github.com/atlas-panel/atlas/internal/transfer"
 	"github.com/atlas-panel/atlas/internal/undo"
 )
 
@@ -34,18 +35,20 @@ const (
 const maxJSONBody = 64 << 10 // 64 KiB
 
 // Options configures the panel server. The first five fields are required;
-// Root, IPC, Undo and Static are optional and degrade gracefully when nil.
+// Root, IPC, Undo, Transfers and Static are optional and degrade gracefully
+// when nil.
 type Options struct {
-	Cfg      *config.Config
-	Store    *db.Store
-	Sessions *auth.SessionManager
-	Setup    *auth.SetupManager
-	Audit    *audit.Logger
-	Root     *rootmode.Manager
-	IPC      *ipc.Client
-	Undo     *undo.Engine
-	Files    *filemanager.Manager
-	Static   fs.FS
+	Cfg       *config.Config
+	Store     *db.Store
+	Sessions  *auth.SessionManager
+	Setup     *auth.SetupManager
+	Audit     *audit.Logger
+	Root      *rootmode.Manager
+	IPC       *ipc.Client
+	Undo      *undo.Engine
+	Files     *filemanager.Manager
+	Transfers *transfer.Store
+	Static    fs.FS
 }
 
 // Server is the panel HTTP(S) server.
@@ -115,6 +118,13 @@ func (s *Server) routes() {
 	// Files (design doc §8.2/§8.3) — reads and mutations.
 	mux.Handle("GET /api/files/list", s.withAuth(http.HandlerFunc(s.handleFileList)))
 	mux.Handle("GET /api/files/stat", s.withAuth(http.HandlerFunc(s.handleFileStat)))
+	mux.Handle("GET /api/files/tree", s.withAuth(http.HandlerFunc(s.handleFileTree)))
+	mux.Handle("GET /api/files/trash", s.withAuth(http.HandlerFunc(s.handleTrashList)))
+	mux.Handle("POST /api/files/trash", s.withAuth(s.csrf(http.HandlerFunc(s.handleTrashMove))))
+	mux.Handle("POST /api/files/trash/restore",
+		s.withAuth(s.csrf(http.HandlerFunc(s.handleTrashRestore))))
+	mux.Handle("POST /api/files/trash/empty",
+		s.withAuth(s.csrf(http.HandlerFunc(s.handleTrashEmpty))))
 	mux.Handle("GET /api/files/read", s.withAuth(http.HandlerFunc(s.handleFileRead)))
 	mux.Handle("GET /api/files/preview", s.withAuth(http.HandlerFunc(s.handleFilePreview)))
 	mux.Handle("GET /api/files/search", s.withAuth(http.HandlerFunc(s.handleFileSearch)))
@@ -133,6 +143,20 @@ func (s *Server) routes() {
 		s.withAuth(s.csrf(http.HandlerFunc(s.handleArchiveExtract))))
 	mux.Handle("POST /api/files/archive/create",
 		s.withAuth(s.csrf(http.HandlerFunc(s.handleArchiveCreate))))
+
+	// Resumable transfers (design doc §8.3).
+	mux.Handle("POST /api/files/upload/init",
+		s.withAuth(s.csrf(http.HandlerFunc(s.handleUploadInit))))
+	mux.Handle("POST /api/files/upload/chunk",
+		s.withAuth(s.csrf(http.HandlerFunc(s.handleUploadChunk))))
+	mux.Handle("GET /api/files/upload/status",
+		s.withAuth(http.HandlerFunc(s.handleUploadStatus)))
+	mux.Handle("POST /api/files/upload/complete",
+		s.withAuth(s.csrf(http.HandlerFunc(s.handleUploadComplete))))
+	mux.Handle("POST /api/files/upload/cancel",
+		s.withAuth(s.csrf(http.HandlerFunc(s.handleUploadCancel))))
+	mux.Handle("GET /api/files/download/folder",
+		s.withAuth(http.HandlerFunc(s.handleFolderDownload)))
 
 	// Static UI (embedded).
 	if s.opts.Static != nil {

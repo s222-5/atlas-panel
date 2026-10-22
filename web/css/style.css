@@ -187,3 +187,88 @@ td { padding: 10px; border-top: 1px solid var(--bd); }
 :root.layout-compact .frow { grid-template-columns: 32px 24px 1fr auto; }
 :root.layout-compact .frow .fmode, :root.layout-compact .frow .fmtime { display: none; }
 
+/* --- Files view: transfer strip (§8.3) --- */
+.ftsel { display: inline-flex; align-items: center; }
+.ftsel select { background: var(--sf2); color: var(--tx); border: 1px solid var(--bd);
+  border-radius: 8px; padding: 8px 10px; font: inherit; min-height: 40px; }
+.xfer { border: 1px solid var(--bd); border-radius: 10px; background: var(--sf2);
+  padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.xfer[hidden] { display: none; }
+.xf-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.xf-head .mo { font-weight: 600; font-size: 13px; }
+.xf-actions { margin-inline-start: auto; display: flex; gap: 6px; }
+.xf-actions .bt { min-height: 32px; padding: 4px 10px; font-size: 12px; }
+#f-transfer-list { display: flex; flex-direction: column; gap: 6px; }
+#f-transfer-list[hidden] { display: none; }
+.xf-row { display: grid; grid-template-columns: minmax(80px, 1.2fr) minmax(60px, 1fr) 46px auto 32px;
+  gap: 10px; align-items: center; font-size: 13px; }
+.xf-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xf-bar { display: block; height: 8px; border-radius: 999px; background: var(--bd);
+  overflow: hidden; }
+.xf-fill { display: block; height: 100%; background: var(--ac); transition: width .18s ease; }
+.xf-row[data-state="done"] .xf-fill { background: var(--ok); }
+.xf-row[data-state="error"] .xf-fill { background: var(--er); }
+.xf-row[data-state="skipped"] .xf-fill { background: var(--mu); }
+.xf-row[data-state="cancelled"] .xf-fill { background: var(--mu); }
+.xf-cancel { min-height: 28px; padding: 2px 8px; font-size: 12px; }
+:root.layout-compact .xf-row { grid-template-columns: 1fr 60px 40px 32px; }
+:root.layout-compact .xf-row .fxf { display: none; }
+:root.layout-compact .xf-row .xf-cancel { grid-column: 4; }
+
+
+/* --- Files view: file manager shell (§8.2) --- */
+.fmanager { display: flex; flex-direction: column; gap: 10px; }
+.fm-head { display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; flex-wrap: wrap; }
+.fm-head h2 { font-size: 18px; margin: 0; }
+.fm-body { display: flex; gap: 12px; align-items: stretch; min-height: 380px; }
+.fm-side { width: 210px; flex: 0 0 210px; border: 1px solid var(--bd);
+  border-radius: 10px; padding: 8px; overflow: auto; background: var(--sf);
+  display: flex; flex-direction: column; gap: 4px; }
+.fm-side[hidden] { display: none; }
+.fm-side-head { display: flex; align-items: center; justify-content: space-between;
+  gap: 6px; margin-top: 6px; }
+.fm-side-head .mo { font-weight: 600; font-size: 12px; text-transform: uppercase;
+  letter-spacing: .04em; color: var(--mu); }
+.fm-mini { min-height: 26px; padding: 2px 8px; font-size: 12px; }
+.fm-hint { font-size: 12px; padding: 4px 6px; }
+.ftree { display: flex; flex-direction: column; gap: 2px; max-height: 260px;
+  overflow: auto; }
+.ftree-row { display: flex; align-items: center; gap: 4px; border-radius: 6px; }
+.ftree-row:hover { background: var(--sf2); }
+.ftree-row.cur { background: color-mix(in srgb, var(--ac) 16%, transparent); }
+.ftree-caret { background: none; border: 0; color: var(--mu); cursor: pointer;
+  min-width: 16px; padding: 2px; font-size: 12px; line-height: 1; }
+.ftree-label { background: none; border: 0; color: var(--tx); cursor: pointer;
+  text-align: start; padding: 4px 6px; font: inherit; font-size: 13px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; fle  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; fle  overflow: h gap: 12px; flex: 1 1 auto; min-width: 0; }
+.fm-pane { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.fm-pane[hidden] { display: none; }
+.flist { border: 1px solid var(--bd); border-radius: 10px.flist { border: 1px solid var(--bd); border-n-h.flist { border: 1px solid var(--bd); border-radius: 10px.flist { border: 1d;.flist { border: 1umns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px; align-content: start; }
+.flist.fgrid .frow { grid-template-columns: 22px 20px 1fr; grid-template-rows: auto auto;
+  gap: 2px 6px; padding: 8px; border: 1px solid transparent; border-radius: 8px; }
+.flist.fgrid .frow .nm { grid-column: 1 / -1; white-space: normal; }
+.flist.fgrid .frow .fmode, .flist.fgrid .frow .fmtime { display: none; }
+.frow.dragover { outline: 2px dashed var(--ac); background: var(--sf2); }
+.fm-back { cursor: pointer; }
+.fm-back:hover { color: var(--ac); }
+
+/* --- Files view: context menu and hover preview (§8.2) --- */
+.fmenu { position: fixed; z-index: 70; min-width: 200px; padding: 4px;
+  background: var(--sf2); border: 1px solid var(--bd); border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.28); display: flex; flex-direction: column; }
+.fmenu[hidden] { display: none; }
+.fmenu-item { background: none; border: 0; color: var(--tx); text-align: start;
+  padding: 8px 10px; border-radius: 6px; cursor: pointer; font: inherit;
+  font-size: 13px; }
+.fmenu-item:hover:not(:disabl.fmenu-item:hover:not(:disabl.fmor: #fff; }
+.fmenu-item:disabled { opacity: .45; cursor: default; }
+.fmenu-item.d { color: var(--er); }
+.fmenu-item.d:hover:not(:disabled) { background: var(--er); color: #fff; }
+.fmenu-sep { height: 1px; margin: 4px 6px; background: var(--bd); }
+.fhover { position: fixed; z-index: 65; max-width: 340px; padding: 8px 1.fhover { position: fixed; z-index: 65; max-width: 340px; padding: 8px 1s:.fhover { position: fixed; zpx.fhover { position: fixed; z-i2px; }
+................................................................8px; align-items: baseline; }
+.fhk { color: var(--mu); flex: 0 0 84px; }
+.fhk { color: var(--mu); flex: 0 0 84px; }
+.....................8px; alig:root.layout-compact .fm-side { width: 170px; flex-basis: 170px; }

@@ -56,6 +56,9 @@ func sortEntries(entries []Entry, by, order string) {
 	})
 }
 
+// TrashName is the name of the trash box folder inside a managed root.
+const TrashName = ".atlas-trash"
+
 // List resolves a directory and returns its entries.
 func (m *Manager) List(path, by, order string) ([]Entry, error) {
 	p, err := m.Resolve(path)
@@ -68,6 +71,10 @@ func (m *Manager) List(path, by, order string) ([]Entry, error) {
 	}
 	entries := make([]Entry, 0, len(des))
 	for _, de := range des {
+		// The trash box is not part of the regular listing.
+		if de.Name() == TrashName && m.isTrashParent(p) {
+			continue
+		}
 		fi, err := de.Info()
 		if err != nil {
 			continue // raced away; skip
@@ -76,6 +83,181 @@ func (m *Manager) List(path, by, order string) ([]Entry, error) {
 	}
 	sortEntries(entries, by, order)
 	return entries, nil
+}
+
+// isTrashParent reports whether dir directly holds the trash box folder.
+func (m *Manager) isTrashParent(dir string) bool {
+	for _, r := range m.roots {
+		if dir == r {
+			return true
+		}
+	}
+	return false
+}
+
+// ListTrash returns the entries of the trash box (§8.2 çöp kutusu).
+func (m *Manager) ListTrash() ([]Entry, error) {
+	trash := m.TrashDir()
+	des, err := os.ReadDir(trash)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return []Entry{}, nil
+		}
+		return nil, err
+	}
+	entries := make([]Entry, 0, len(des))
+	for _, de := range des {
+		fi, err := de.Info()
+		if err != nil {
+			continue
+		}
+		entries = append(entries, newEntry(filepath.Join(trash, de.Name()), fi))
+	}
+	sortEntries(entries, "name", "asc")
+	return entries, nil
+}
+
+// TreeNode is one node of the folder tree (§8.2).
+type TreeNode struct {
+	Name     string      `json:"name"`
+	Path     string      `json:"path"`
+	IsDir    bool        `json:"is_dir"`
+	Children []*TreeNode `json:"children,omitempty"`
+}
+
+// Tree returns the folder tree under root, limited to maxDepth levels and
+// maxEntries nodes (the UI expands it lazily).
+func (m *Manager) Tree(root string, maxDepth, maxEntries int) ([]*TreeNode, error) {
+	p, err := m.Resolve(root)
+	if err != nil {
+		return nil, err
+	}
+	if maxDepth <= 0 {
+		maxDepth = 3
+	}
+	if maxEntries <= 0 {
+		maxEntries = 2000
+	}
+	count := 0
+	var walk func(dir string, depth int) []*TreeNode
+	walk = func(dir string, depth int) []*TreeNode {
+		if depth > maxDepth || count >= maxEntries {
+			return nil
+		}
+		des, err := os.ReadDir(dir)
+		if err != nil {
+			return nil
+		}
+		var out []*TreeNode
+		for _, de := range des {
+			if count >= maxEntries {
+				break
+			}
+			if de.IsDir() {
+				count++
+				node := &TreeNode{
+					Name:  de.Name(),
+					Path:  filepath.Join(dir, de.Name()),
+					IsDir: true,
+				}
+				if depth < maxDepth {
+					node.Children = walk(node.Path, depth+1)
+				}
+				out = append(out, node)
+			}
+		}
+		return out
+	}
+	return walk(p, 1), nil
+}
+
+// TrashDir returns the directory where deleted files are moved (the trash
+// box, §8.2). It lives inside the managed roots so the file manager can
+// still show and restore it.
+func (m *Manager) TrashDir() string {
+	for _, r := range m.roots {
+		return filepath.Join(r, TrashName)
+	}
+	return filepath.Join(string(filepath.Separator), TrashName)
+}
+
+// Trash moves a path into the trash box and returns the new trash path.
+// Directories are moved as a whole.
+func (m *Manager) Trash(path string) (string, error) {
+	p, err := m.Resolve(path)
+	if err != nil {
+		return "", err
+	}
+	trash := m.TrashDir()
+	if err := os.MkdirAll(trash, 0o700); err != nil {
+		return "", err
+	}
+	base := filepath.Base(p)
+	target := filepath.Join(trash, base)
+	if _, err := os.Stat(target); err == nil {
+		// Keep the trash entries unique.
+		for i := 1; i < 1000; i++ {
+			cand := filepath.Join(trash, fmt.Sprintf("%s.%d", base, i))
+			if _, err := os.Stat(cand); os.IsNotExist(err) {
+				target = cand
+				break
+			}
+		}
+	}
+	if err := os.Rename(p, target); err != nil {
+		return "", err
+	}
+	return target, nil
+}
+
+// Restore moves a path back out of the trash box.
+func (m *Manager) Restore(trashPath, destDir string) (string, error) {
+	src, err := m.Resolve(trashPath)
+	if err != nil {
+		return "", err
+	}
+	dst, err := m.Resolve(destDir)
+	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(dst, 0o755); err != nil {
+		return "", err
+	}
+	target := filepath.Join(dst, filepath.Base(src))
+	if _, err := os.Stat(target); err == nil {
+		for i := 1; i < 1000; i++ {
+			cand := filepath.Join(dst, fmt.Sprintf("%s.%d", filepath.Base(src), i))
+			if _, err := os.Stat(cand); os.IsNotExist(err) {
+				target = cand
+				break
+			}
+		}
+	}
+	if err := os.Rename(src, target); err != nil {
+		return "", err
+	}
+	return target, nil
+}
+
+// EmptyTrash removes every entry of the trash box and returns the number of
+// removed entries.
+func (m *Manager) EmptyTrash() (int, error) {
+	trash := m.TrashDir()
+	des, err := os.ReadDir(trash)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return 0, nil
+		}
+		return 0, err
+	}
+	removed := 0
+	for _, de := range des {
+		if err := os.RemoveAll(filepath.Join(trash, de.Name())); err != nil {
+			return removed, err
+		}
+		removed++
+	}
+	return removed, nil
 }
 
 // Stat returns metadata for a single path.

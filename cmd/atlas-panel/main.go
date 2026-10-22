@@ -35,6 +35,7 @@ import (
 	"github.com/atlas-panel/atlas/internal/rootmode"
 	"github.com/atlas-panel/atlas/internal/server"
 	"github.com/atlas-panel/atlas/internal/services"
+	"github.com/atlas-panel/atlas/internal/transfer"
 	"github.com/atlas-panel/atlas/internal/undo"
 	"github.com/atlas-panel/atlas/web"
 )
@@ -137,17 +138,26 @@ func runPanel() {
 		log.Fatalf("panel: file manager: %v", err)
 	}
 
+	// Resumable upload sessions (design doc §8.3). Staged bytes live in the
+	// data directory, never inside the managed file roots.
+	transferStore, err := transfer.NewStore(
+		filepath.Join(cfg.DataDir, "uploads"), 24*time.Hour)
+	if err != nil {
+		log.Fatalf("panel: transfer store: %v", err)
+	}
+
 	srv, err := server.New(server.Options{
-		Cfg:      cfg,
-		Store:    store,
-		Sessions: sessions,
-		Setup:    setup,
-		Audit:    auditLogger,
-		Root:     rootMgr,
-		IPC:      ipcClient,
-		Undo:     undoEngine,
-		Files:    fm,
-		Static:   web.FS,
+		Cfg:       cfg,
+		Store:     store,
+		Sessions:  sessions,
+		Setup:     setup,
+		Audit:     auditLogger,
+		Root:      rootMgr,
+		IPC:       ipcClient,
+		Undo:      undoEngine,
+		Files:     fm,
+		Transfers: transferStore,
+		Static:    web.FS,
 	})
 	if err != nil {
 		log.Fatalf("panel: server: %v", err)

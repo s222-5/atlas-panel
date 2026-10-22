@@ -135,8 +135,9 @@ func (s *Server) handleArchiveList(w http.ResponseWriter, r *http.Request) {
 }
 
 type archiveExtractRequest struct {
-	Archive string `json:"archive"`
-	Dest    string `json:"dest"`
+	Archive string   `json:"archive"`
+	Dest    string   `json:"dest"`
+	Members []string `json:"members"`
 }
 
 type archiveCreateRequest struct {
@@ -190,7 +191,7 @@ func (s *Server) handleArchiveExtract(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	files, err := s.opts.Files.Extract(req.Archive, req.Dest)
+	files, err := s.opts.Files.ExtractMembers(req.Archive, req.Dest, req.Members)
 	if err != nil {
 		s.writeFmError(w, err)
 		return

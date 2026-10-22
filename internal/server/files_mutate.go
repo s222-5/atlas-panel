@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/atlas-panel/atlas/internal/models"
@@ -94,7 +95,8 @@ func (s *Server) handleFileMove(w http.ResponseWriter, r *http.Request) {
 	s.handleFileRename(w, r, true)
 }
 
-// handleFileCopy copies a file; the copy itself is undoable (delete).
+// handleFileCopy copies a file or a whole directory tree; the copy is
+// undoable (the created files are deleted again).
 func (s *Server) handleFileCopy(w http.ResponseWriter, r *http.Request) {
 	if !s.requireFiles(w) {
 		return
@@ -109,17 +111,38 @@ func (s *Server) handleFileCopy(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	if err := s.opts.Files.Copy(req.From, req.To); err != nil {
+	src, err := s.opts.Files.Stat(req.From)
+	if err != nil {
+		s.writeFmError(w, err)
+		return
+	}
+	var created []string
+	if src.IsDir {
+		// "to" is the destination directory for a folder copy.
+		created, err = s.opts.Files.CopyTree(req.From, req.To)
+	} else {
+		err = s.opts.Files.Copy(req.From, req.To)
+		created = []string{req.To}
+	}
+	if err != nil {
 		s.writeFmError(w, err)
 		return
 	}
 	entry := s.fileAudit(r, user, models.EventFileCreate, req.To, "success",
-		map[string]string{"kind": "copy", "from": req.From})
-	undoRef := s.fileUndoRef(func(id string) error {
-		return s.opts.Undo.RecordFileCreate(id, req.To)
-	}, entry)
+		map[string]string{"kind": "copy", "from": req.From,
+			"count": strconv.Itoa(len(created))})
+	undoRef := ""
+	if entry != nil && s.opts.Undo != nil {
+		for _, c := range created {
+			if err := s.opts.Undo.RecordFileCreate(entry.ID, c); err != nil {
+				break
+			}
+		}
+		undoRef = entry.ID
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"reversible": undoRef != "", "undo_id": undoRef, "audit_id": auditIDOf(entry),
+		"count": len(created), "reversible": undoRef != "",
+		"undo_id": undoRef, "audit_id": auditIDOf(entry),
 	})
 }
 

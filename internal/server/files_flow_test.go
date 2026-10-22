@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/atlas-panel/atlas/internal/audit"
 	"github.com/atlas-panel/atlas/internal/auth"
@@ -17,6 +18,7 @@ import (
 	"github.com/atlas-panel/atlas/internal/db"
 	"github.com/atlas-panel/atlas/internal/filemanager"
 	"github.com/atlas-panel/atlas/internal/rootmode"
+	"github.com/atlas-panel/atlas/internal/transfer"
 	"github.com/atlas-panel/atlas/internal/undo"
 )
 
@@ -53,16 +55,21 @@ func newFilesTestEnv(t *testing.T) *filesTestEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
+	transferStore, err := transfer.NewStore(filepath.Join(cfg.DataDir, "uploads"), time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	srv, err := New(Options{
-		Cfg:      cfg,
-		Store:    store,
-		Sessions: sessions,
-		Setup:    setup,
-		Audit:    auditLogger,
-		Root:     rootMgr,
-		Undo:     engine,
-		Files:    fm,
+		Cfg:       cfg,
+		Store:     store,
+		Sessions:  sessions,
+		Setup:     setup,
+		Audit:     auditLogger,
+		Root:      rootMgr,
+		Undo:      engine,
+		Files:     fm,
+		Transfers: transferStore,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -72,6 +79,14 @@ func newFilesTestEnv(t *testing.T) *filesTestEnv {
 
 	session, csrf := completeSetup(t, ts, setup)
 	return &filesTestEnv{ts: ts, root: root, session: session, csrf: csrf}
+}
+
+// realRoot returns the symlink-resolved root path (macOS /var -> /private/var).
+func (env *filesTestEnv) realRoot() string {
+	if resolved, err := filepath.EvalSymlinks(env.root); err == nil {
+		return resolved
+	}
+	return env.root
 }
 
 // authed posts/gets with session+CSRF cookies on the test server.
