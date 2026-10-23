@@ -50,9 +50,9 @@ export async function mount(container) {
           <h2 style="margin: 0 0 12px;">${t('dash.quickActions', 'Quick actions')}</h2>
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
             <button type="button" class="bt" id="dash-btn-services">${t('dash.restartService', 'Restart service')}</button>
-            <button type="button" class="bt">${t('dash.openPort', 'Open port')}</button>
-            <button type="button" class="bt">${t('dash.addUser', 'Add user')}</button>
-            <button type="button" class="bt">${t('dash.createBackup', 'Create backup')}</button>
+            <button type="button" class="bt" id="dash-btn-terminal">${t('nav.terminal', 'Terminal')}</button>
+            <button type="button" class="bt" id="dash-btn-adduser">${t('dash.addUser', 'Add user')}</button>
+            <button type="button" class="bt" id="dash-btn-files">${t('nav.files', 'Files')}</button>
           </div>
         </div>
 
@@ -69,6 +69,15 @@ export async function mount(container) {
   // Quick action navigation
   container.querySelector('#dash-btn-services')?.addEventListener('click', () => {
     navigate('services');
+  });
+  container.querySelector('#dash-btn-terminal')?.addEventListener('click', () => {
+    navigate('terminal');
+  });
+  container.querySelector('#dash-btn-adduser')?.addEventListener('click', () => {
+    navigate('accounts');
+  });
+  container.querySelector('#dash-btn-files')?.addEventListener('click', () => {
+    navigate('files');
   });
 
   // Populate services summary

@@ -14,12 +14,11 @@ Restart=on-failure
 RestartSec=2
 UMask=0077
 
-# Hardening: the panel only writes inside its data directory (db, TLS,
-# undo blobs, ipc.key). It never runs privileged operations itself —
-# state changes go through the root helper over the signed IPC socket.
+# Hardening: unprivileged panel process. File manager browsing allows
+# reading system and home directories according to standard Linux permissions.
 NoNewPrivileges=true
-ProtectSystem=strict
-ProtectHome=true
+ProtectSystem=full
+ProtectHome=read-only
 PrivateTmp=true
 RestrictSUIDSGID=true
 ReadWritePaths=/var/lib/atlas-panel

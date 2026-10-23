@@ -111,6 +111,16 @@ func (s *Server) routes() {
 	mux.Handle("POST /api/root/start", s.withAuth(s.csrf(http.HandlerFunc(s.handleRootStart))))
 	mux.Handle("POST /api/root/end", s.withAuth(s.csrf(http.HandlerFunc(s.handleRootEnd))))
 
+	// Identity & Users (design doc §6, §8.1).
+	mux.Handle("GET /api/users", s.withAuth(http.HandlerFunc(s.handleUserList)))
+	mux.Handle("POST /api/users", s.withAuth(s.csrf(http.HandlerFunc(s.handleUserCreate))))
+	mux.Handle("POST /api/users/role", s.withAuth(s.csrf(http.HandlerFunc(s.handleUserRole))))
+	mux.Handle("POST /api/users/password", s.withAuth(s.csrf(http.HandlerFunc(s.handleUserPassword))))
+	mux.Handle("POST /api/users/delete", s.withAuth(s.csrf(http.HandlerFunc(s.handleUserDelete))))
+
+	// Terminal (design doc §8.5): interactive PTY WebSocket.
+	mux.HandleFunc("GET /api/terminal/ws", s.handleTerminalWS)
+
 	// Services (design doc §8.4).
 	mux.Handle("GET /api/services", s.withAuth(http.HandlerFunc(s.handleServiceList)))
 	mux.Handle("POST /api/services/action", s.withAuth(s.csrf(http.HandlerFunc(s.handleServiceAction))))
