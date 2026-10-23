@@ -1,7 +1,13 @@
 // Dashboard View (Main system overview)
 import { api } from '../core/api.js';
-import { t } from '../core/i18n.js';
+import { t, format } from '../core/i18n.js';
 import { navigate } from '../core/router.js';
+
+// Metrics are polled every 5 seconds; the collector derives CPU percent and
+// network rates from two consecutive samples, so the first poll reports 0.
+const METRICS_POLL_MS = 5000;
+
+let metricsTimer = null;
 
 export async function mount(container) {
   container.innerHTML = `
@@ -9,23 +15,24 @@ export async function mount(container) {
     <div class="g4">
       <div class="cd">
         <div class="mu">${t('dash.cpu', 'CPU')}</div>
-        <div style="font-size: 22px; font-weight: 600; margin-top: 4px;">23%</div>
-        <div class="bar"><i style="width: 23%;"></i></div>
+        <div id="dash-cpu-value" style="font-size: 22px; font-weight: 600; margin-top: 4px;">—</div>
+        <div id="dash-cpu-detail" style="font-size: 12px; margin-top: 2px;"></div>
+        <div class="bar"><i id="dash-cpu-bar" style="width: 0%;"></i></div>
       </div>
       <div class="cd">
         <div class="mu">${t('dash.memory', 'Memory')}</div>
-        <div style="font-size: 22px; font-weight: 600; margin-top: 4px;">5.1 / 16 GB</div>
-        <div class="bar"><i style="width: 32%;"></i></div>
+        <div id="dash-memory-value" style="font-size: 22px; font-weight: 600; margin-top: 4px;">—</div>
+        <div class="bar"><i id="dash-memory-bar" style="width: 0%;"></i></div>
       </div>
       <div class="cd">
         <div class="mu">${t('dash.disk', 'Disk')}</div>
-        <div style="font-size: 22px; font-weight: 600; margin-top: 4px;">212 / 500 GB</div>
-        <div class="bar"><i style="width: 42%;"></i></div>
+        <div id="dash-disk-value" style="font-size: 22px; font-weight: 600; margin-top: 4px;">—</div>
+        <div class="bar"><i id="dash-disk-bar" style="width: 0%;"></i></div>
       </div>
       <div class="cd">
         <div class="mu">${t('dash.network', 'Network')}</div>
-        <div style="font-size: 22px; font-weight: 600; margin-top: 4px;">↓ 12 Mb/s · ↑ 3 Mb/s</div>
-        <div class="mu" style="margin-top: 10px; font-size: 12px;">Last 5 minutes</div>
+        <div id="dash-network-value" style="font-size: 22px; font-weight: 600; margin-top: 4px;">—</div>
+        <div id="dash-network-rate" style="margin-top: 10px; font-size: 12px;">—</div>
       </div>
     </div>
 
@@ -123,6 +130,57 @@ export async function mount(container) {
       aBox.innerHTML = `<div class="mu" style="font-size: 13px;">${t('dash.hint', 'File manager, terminal and system modules will appear here.')}</div>`;
     }
   }
+
+  // --- Live system metrics polling ---
+  function formatGB(bytes) {
+    if (bytes == null || !Number.isFinite(bytes)) return '—';
+    return (bytes / 1073741824).toFixed(1) + ' GB';
+  }
+  function formatRate(bps) {
+    if (bps == null || !Number.isFinite(bps) || bps < 0) return '—';
+    return ((bps * 8) / 1e6).toFixed(1) + ' Mb/s';
+  }
+  function rootDisk(disks) {
+    return Array.isArray(disks) ? (disks.find((d) => d.path === '/') || disks[0] || null) : null;
+  }
+  function netRate(net, field) {
+    return Array.isArray(net) ? net.reduce((s, n) => s + (Number(n[field]) || 0), 0) : 0;
+  }
+  async function fetchMetrics() {
+    try {
+      applyMetrics(await api('/api/system/metrics'));
+    } catch {}
+  }
+  function applyMetrics(d) {
+    if (!d || typeof d !== 'object') return;
+    const cpu = d.cpu || {}, mem = d.memory || {}, net = d.network || [];
+    const set = (id, txt) => { const el = container.querySelector('#' + id); if (el) el.textContent = txt; };
+    const bar = (id, pct) => { const el = container.querySelector('#' + id + '-bar'); if (el) el.style.width = (Number.isFinite(pct) ? Math.min(100, Math.max(0, pct)) : 0) + '%'; };
+    const cpuPct = Number.isFinite(cpu.percent) ? cpu.percent : null;
+    set('dash-cpu-value', cpuPct === null ? '—' : cpuPct.toFixed(0) + '%');
+    bar('dash-cpu', cpuPct);
+    const detail = [];
+    if (Number.isFinite(cpu.load1)) detail.push(format('dash.loadAvg', { l1: cpu.load1.toFixed(2), l5: cpu.load5.toFixed(2), l15: cpu.load15.toFixed(2) }));
+    if (cpu.cores != null) detail.push(cpu.cores + ' core' + (cpu.cores !== 1 ? 's' : ''));
+    const dEl = container.querySelector('#dash-cpu-detail'); if (dEl) dEl.textContent = detail.join('  ·  ');
+    set('dash-memory-value', (mem.total_bytes && mem.used_bytes != null) ? formatGB(mem.used_bytes) + ' / ' + formatGB(mem.total_bytes) : '—');
+    bar('dash-memory', mem.percent);
+    const disk = rootDisk(d.disks);
+    set('dash-disk-value', (disk && disk.total_bytes && disk.used_bytes != null) ? formatGB(disk.used_bytes) + ' / ' + formatGB(disk.total_bytes) : '—');
+    bar('dash-disk', disk && disk.percent);
+    const rx = netRate(net, 'rx_bytes_per_sec'), tx = netRate(net, 'tx_bytes_per_sec');
+    set('dash-network-value', format('dash.networkRate', { rx: formatRate(rx), tx: formatRate(tx) }));
+    const nEl = container.querySelector('#dash-network-rate');
+    if (nEl) nEl.textContent = net.length ? format('dash.networkIfaces', { count: net.length, names: net.map((n) => n.name).join(', ') }) : t('dash.na', '—');
+  }
+
+  fetchMetrics();
+  metricsTimer = setInterval(fetchMetrics, METRICS_POLL_MS);
 }
 
-export function unmount() {}
+export function unmount() {
+  if (metricsTimer) {
+    clearInterval(metricsTimer);
+    metricsTimer = null;
+  }
+}

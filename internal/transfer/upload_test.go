@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 )
 
 func newTestStore(t *testing.T) *Store {
@@ -120,5 +123,92 @@ func TestMissingRanges(t *testing.T) {
 	}
 	if len(missing) != 1 || missing[0][0] != 4 || missing[0][1] != 6 {
 		t.Fatalf("missing = %v", missing)
+	}
+}
+
+// TestMarkCompletedRemovesStagingFile guards against a data-directory leak:
+// once the bytes have been moved into the managed roots, the staged copy must
+// not survive.
+func TestMarkCompletedRemovesStagingFile(t *testing.T) {
+	s := newTestStore(t)
+	sess, err := s.Create("s6", "u1", "/tmp", "a.bin", "", 4, 4, "", "overwrite")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.WriteChunk("s6", "u1", 0, bytes.NewReader([]byte("abcd")), 4); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(sess.TempPath); err != nil {
+		t.Fatalf("staging file should exist before completion: %v", err)
+	}
+	completed, err := s.MarkCompleted("s6", "/tmp/a.bin", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !completed.Completed {
+		t.Fatal("session should be marked completed")
+	}
+	if _, err := os.Stat(sess.TempPath); !os.IsNotExist(err) {
+		t.Fatalf("staging file should be removed after completion, stat err = %v", err)
+	}
+}
+
+// TestCleanupRemovesExpiredSessionsAndOrphans covers the maintenance path:
+// expired sessions are dropped and staging files that no live session owns
+// (for example after a crash) are swept away.
+func TestCleanupRemovesExpiredSessionsAndOrphans(t *testing.T) {
+	dir := t.TempDir()
+	s, err := NewStore(dir, 10*time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess, err := s.Create("s7", "u1", "/tmp", "a.bin", "", 4, 4, "", "overwrite")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// An orphan: a staging file with no matching session.
+	orphan := filepath.Join(dir, "orphan.part")
+	if err := os.WriteFile(orphan, []byte("junk"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// A file that is not a staging file must not be touched.
+	keep := filepath.Join(dir, "notes.txt")
+	if err := os.WriteFile(keep, []byte("keep me"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	time.Sleep(20 * time.Millisecond) // let the session expire
+
+	if n := s.Cleanup(); n != 1 {
+		t.Fatalf("cleanup removed %d sessions, want 1", n)
+	}
+	if _, err := os.Stat(sess.TempPath); !os.IsNotExist(err) {
+		t.Fatalf("expired staging file should be removed, stat err = %v", err)
+	}
+	if _, err := os.Stat(orphan); !os.IsNotExist(err) {
+		t.Fatalf("orphan staging file should be swept, stat err = %v", err)
+	}
+	if _, err := os.Stat(keep); err != nil {
+		t.Fatalf("non-staging file should be left alone: %v", err)
+	}
+}
+
+// TestCleanupKeepsLiveSessionStaging makes sure the sweep never removes the
+// staging file of a session that is still in progress.
+func TestCleanupKeepsLiveSessionStaging(t *testing.T) {
+	dir := t.TempDir()
+	s, err := NewStore(dir, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess, err := s.Create("s8", "u1", "/tmp", "a.bin", "", 4, 4, "", "overwrite")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := s.Cleanup(); n != 0 {
+		t.Fatalf("cleanup removed %d live sessions, want 0", n)
+	}
+	if _, err := os.Stat(sess.TempPath); err != nil {
+		t.Fatalf("live staging file must survive cleanup: %v", err)
 	}
 }

@@ -869,6 +869,9 @@ function openContextMenu(container, x, y, paths) {
       else if (e) openPreview(container, single);
     }, disabled: !single },
     { label: t('files.download', 'Download'), act: () => doDownload(container) },
+    { label: t('files.downloadZip', 'Download as ZIP'),
+      act: () => doDownloadZip(container, paths),
+      disabled: paths.length === 0 },
     { label: t('files.rename', 'Rename'), act: () => doRename(container), disabled: !single },
     { label: t('files.copy', 'Copy'), act: () => doCopy(container) },
     { label: t('files.move', 'Move'), act: () => doMove(container) },
@@ -1489,9 +1492,15 @@ async function doExtract(container) {
 
 async function doDownload(container) {
   const paths = selectedPaths();
-  if (paths.length !== 1) return;
+  if (paths.length === 0) return;
   showError(container, '');
   try {
+    // Directories (and multi-selections) are streamed as a zip archive via
+    // the folder endpoint; single regular files use the plain download route.
+    if (paths.length > 1 || await isDirPath(paths[0])) {
+      await downloadAsZip(container, paths);
+      return;
+    }
     const res = await fetch(`/api/files/download?path=${encodeURIComponent(paths[0])}`, {
       credentials: 'same-origin',
       headers: { 'X-CSRF-Token': csrfToken() },
@@ -1501,17 +1510,77 @@ async function doDownload(container) {
       throw new Error(data.error || `HTTP ${res.status}`);
     }
     const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = baseName(paths[0]);
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    saveBlob(blob, baseName(paths[0]));
   } catch (err) {
     showError(container, err.message);
   }
+}
+
+// isDirPath reports whether the given path is a directory. It consults the
+// currently listed entries first and falls back to the stat endpoint.
+async function isDirPath(path) {
+  const e = currentEntries.find((x) => x.path === path);
+  if (e) return !!e.is_dir;
+  try {
+    const res = await fetch(`/api/files/stat?path=${encodeURIComponent(path)}`, {
+      credentials: 'same-origin',
+      headers: { 'X-CSRF-Token': csrfToken() },
+    });
+    if (!res.ok) return false;
+    const data = await res.json();
+    return !!data.is_dir;
+  } catch (err) {
+    return false;
+  }
+}
+
+// doDownloadZip downloads the given paths as a zip archive and reports errors
+// in the file view. It is safe to call from a context menu callback.
+async function doDownloadZip(container, paths) {
+  if (!paths || !paths.length) return;
+  showError(container, '');
+  try {
+    await downloadAsZip(container, paths);
+  } catch (err) {
+    showError(container, err.message);
+  }
+}
+
+// downloadAsZip streams the given paths as a zip archive and saves it.
+async function downloadAsZip(container, paths) {
+  const query = paths
+    .map((p) => `path=${encodeURIComponent(p)}`)
+    .join('&');
+  const res = await fetch(`/api/files/download/folder?${query}`, {
+    credentials: 'same-origin',
+    headers: { 'X-CSRF-Token': csrfToken() },
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `HTTP ${res.status}`);
+  }
+  const blob = await res.blob();
+  saveBlob(blob, zipNameFor(paths));
+}
+
+// zipNameFor derives the download name for a zipped selection, mirroring the
+// server-side naming (base name of the first path plus ".zip").
+function zipNameFor(paths) {
+  if (!paths.length) return 'download.zip';
+  const base = baseName(paths[0]);
+  return (base && base !== '/' ? base : 'download') + '.zip';
+}
+
+// saveBlob triggers a browser download for the given blob.
+function saveBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
 }
 
 // ---------------------------------------------------------------------------

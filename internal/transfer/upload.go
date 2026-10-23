@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -275,6 +276,10 @@ func equalFold(a, b string) bool {
 }
 
 // MarkCompleted flags a session as finished and returns its snapshot.
+//
+// The staged bytes have been moved into the managed roots by the caller, so
+// the staging file is removed here — otherwise every completed upload would
+// leak its full payload in the data directory until the process restarts.
 func (s *Store) MarkCompleted(id, finalPath string, skipped bool) (*Session, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -286,6 +291,7 @@ func (s *Store) MarkCompleted(id, finalPath string, skipped bool) (*Session, err
 	sess.FinalPath = finalPath
 	sess.Skipped = skipped
 	sess.UpdatedAt = time.Now()
+	os.Remove(sess.TempPath)
 	return sess.clone(), nil
 }
 
@@ -305,7 +311,10 @@ func (s *Store) Cancel(id, userID string) error {
 	return nil
 }
 
-// Cleanup drops expired sessions and their staging files.
+// Cleanup drops expired sessions and their staging files. It also sweeps
+// orphaned staging files (left behind by a crash or a restart) so the data
+// directory cannot grow without bound. It returns the number of expired
+// sessions removed.
 func (s *Store) Cleanup() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -317,7 +326,35 @@ func (s *Store) Cleanup() int {
 			removed++
 		}
 	}
+	s.sweepOrphansLocked()
 	return removed
+}
+
+// sweepOrphansLocked removes staging files that no live session refers to.
+// It runs under the store lock.
+func (s *Store) sweepOrphansLocked() {
+	entries, err := os.ReadDir(s.tempDir)
+	if err != nil {
+		return
+	}
+	known := make(map[string]bool, len(s.sessions))
+	for _, sess := range s.sessions {
+		known[sess.TempPath] = true
+	}
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		name := e.Name()
+		if !strings.HasSuffix(name, ".part") {
+			continue
+		}
+		full := filepath.Join(s.tempDir, name)
+		if known[full] {
+			continue
+		}
+		os.Remove(full)
+	}
 }
 
 // List returns snapshots of all active sessions (for the UI queue).

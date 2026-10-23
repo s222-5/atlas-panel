@@ -166,7 +166,7 @@ func runPanel() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	go maintenance(ctx, sessions, rootMgr, undoEngine)
+	go maintenance(ctx, sessions, rootMgr, undoEngine, transferStore)
 
 	if err := srv.Run(ctx); err != nil {
 		log.Fatalf("panel: %v", err)
@@ -174,10 +174,11 @@ func runPanel() {
 	log.Print("panel: shut down cleanly")
 }
 
-// maintenance runs periodic cleanup of expired sessions, root sessions and
-// undo entries (design doc §7, §10).
+// maintenance runs periodic cleanup of expired sessions, root sessions,
+// undo entries and upload staging files (design doc §7, §10, §8.3).
 func maintenance(ctx context.Context, sessions *auth.SessionManager,
-	rootMgr *rootmode.Manager, undoEngine *undo.Engine) {
+	rootMgr *rootmode.Manager, undoEngine *undo.Engine,
+	transfers *transfer.Store) {
 
 	ticker := time.NewTicker(5 * time.Minute)
 	defer ticker.Stop()
@@ -194,6 +195,14 @@ func maintenance(ctx context.Context, sessions *auth.SessionManager,
 			}
 			if n, freed, err := undoEngine.Cleanup(); err == nil && (n > 0 || freed > 0) {
 				log.Printf("maintenance: undo cleanup removed %d entr(y/ies), freed %d bytes", n, freed)
+			}
+			// Expired upload sessions and orphaned staging files (§8.3).
+			// Without this the data directory grows with every abandoned
+			// or completed transfer.
+			if transfers != nil {
+				if n := transfers.Cleanup(); n > 0 {
+					log.Printf("maintenance: removed %d expired upload session(s)", n)
+				}
 			}
 		}
 	}

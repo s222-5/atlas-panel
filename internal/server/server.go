@@ -20,6 +20,7 @@ import (
 	"github.com/atlas-panel/atlas/internal/ipc"
 	"github.com/atlas-panel/atlas/internal/models"
 	"github.com/atlas-panel/atlas/internal/rootmode"
+	"github.com/atlas-panel/atlas/internal/sysinfo"
 	"github.com/atlas-panel/atlas/internal/transfer"
 	"github.com/atlas-panel/atlas/internal/undo"
 )
@@ -57,6 +58,10 @@ type Server struct {
 	mux     *http.ServeMux
 	limiter *loginLimiter
 
+	// sysinfo is a persistent collector reused across metric polls so that
+	// CPU percent and network rates can be derived from two samples.
+	sysinfo *sysinfo.Collector
+
 	// dummyHash lets us run the full password KDF for unknown users so
 	// response timing does not reveal whether an account exists.
 	dummyHash string
@@ -79,6 +84,7 @@ func New(opts Options) (*Server, error) {
 		limiter:   newLoginLimiter(5, 15*time.Minute, 15*time.Minute),
 		dummyHash: dummyHash,
 	}
+	s.sysinfo = sysinfo.NewCollector(opts.Cfg.DataDir)
 	s.routes()
 	return s, nil
 }
@@ -108,6 +114,9 @@ func (s *Server) routes() {
 	// Services (design doc §8.4).
 	mux.Handle("GET /api/services", s.withAuth(http.HandlerFunc(s.handleServiceList)))
 	mux.Handle("POST /api/services/action", s.withAuth(s.csrf(http.HandlerFunc(s.handleServiceAction))))
+
+	// System metrics (design doc §8.4): live CPU, memory, disk, network etc.
+	mux.Handle("GET /api/system/metrics", s.withAuth(http.HandlerFunc(s.handleSystemMetrics)))
 
 	// Audit & undo/redo (design doc §17, §18). API only for now.
 	mux.Handle("GET /api/audit", s.withAuth(http.HandlerFunc(s.handleAuditList)))
@@ -193,6 +202,13 @@ func userFromContext(r *http.Request) *models.Session {
 }
 
 type sessionCtxKey struct{}
+
+// handleSystemMetrics reports the current system sample. The collector is
+// persistent so CPU percent and network rates are derived across polls.
+func (s *Server) handleSystemMetrics(w http.ResponseWriter, r *http.Request) {
+	sample := s.sysinfo.Collect()
+	writeJSON(w, http.StatusOK, sample)
+}
 
 // Run serves HTTPS until ctx is cancelled, then shuts down gracefully.
 func (s *Server) Run(ctx context.Context) error {
