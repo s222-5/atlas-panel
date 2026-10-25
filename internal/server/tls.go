@@ -62,6 +62,15 @@ func generateSelfSigned(certPath, keyPath, dir string) (string, string, error) {
 		dnsNames = append(dnsNames, hostname)
 	}
 
+	ipAddresses := []net.IP{net.ParseIP("127.0.0.1"), net.ParseIP("::1")}
+	if ifaces, err := net.InterfaceAddrs(); err == nil {
+		for _, addr := range ifaces {
+			if ipnet, ok := addr.(*net.IPNet); ok && !ipnet.IP.IsLoopback() {
+				ipAddresses = append(ipAddresses, ipnet.IP)
+			}
+		}
+	}
+
 	tmpl := &x509.Certificate{
 		SerialNumber: serial,
 		Subject: pkix.Name{
@@ -74,7 +83,7 @@ func generateSelfSigned(certPath, keyPath, dir string) (string, string, error) {
 		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		BasicConstraintsValid: true,
 		DNSNames:              dnsNames,
-		IPAddresses:           []net.IP{net.ParseIP("127.0.0.1"), net.ParseIP("::1")},
+		IPAddresses:           ipAddresses,
 	}
 
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)

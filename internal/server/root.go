@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/atlas-panel/atlas/internal/audit"
 	"github.com/atlas-panel/atlas/internal/auth"
+	"github.com/atlas-panel/atlas/internal/db"
 	"github.com/atlas-panel/atlas/internal/models"
 )
 
@@ -99,7 +101,7 @@ func (s *Server) handleRootEnd(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "unknown user")
 		return
 	}
-	if err := s.opts.Root.Deactivate(sess.UserID); err != nil {
+	if err := s.opts.Root.Deactivate(sess.UserID); err != nil && !errors.Is(err, db.ErrNotFound) {
 		writeError(w, http.StatusInternalServerError, "could not end root mode")
 		return
 	}
