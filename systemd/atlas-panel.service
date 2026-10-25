@@ -12,16 +12,13 @@ Environment=ATLAS_SOCKET_PATH=/var/run/atlas-panel/atlas-panel.sock
 ExecStart=/usr/local/bin/atlas-panel
 Restart=on-failure
 RestartSec=2
-UMask=0077
+UMask=0022
 
-# Hardening: unprivileged panel process. File manager browsing allows
-# reading system and home directories according to standard Linux permissions.
-NoNewPrivileges=true
-ProtectSystem=full
-ProtectHome=read-only
-PrivateTmp=true
-RestrictSUIDSGID=true
-ReadWritePaths=/var/lib/atlas-panel
+# Option 2: Unprivileged panel with DAC capabilities and sudo access.
+# Ambient capabilities grant seamless filesystem browsing across protected directories,
+# while sudoers integration enables interactive root escalation in terminal and operations.
+AmbientCapabilities=CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH
+NoNewPrivileges=false
 
 [Install]
 WantedBy=multi-user.target

@@ -16,10 +16,10 @@
   --tmb: #fbfcfd; --tmt: #1b2430; --tmg: #0f7a54;
 }
 .dk {
-  --bg: var(--bg); --sf: var(--sf); --sf2: var(--sf2); --bd: var(--bd);
-  --tx: var(--tx); --mu: var(--mu); --ac: var(--ac); --on: var(--on);
-  --ok: var(--ok); --er: var(--er); --rt: var(--rt);
-  --tmb: var(--tmb); --tmt: var(--tmt); --tmg: var(--tmg);
+  --bg: #0e131a; --sf: #161d27; --sf2: #1f2937; --bd: #2a3546;
+  --tx: #e7ecf3; --mu: #93a0b4; --ac: #5b9cff; --on: #06101f;
+  --ok: #34c38f; --er: #f0616d; --rt: #ff9b3d;
+  --tmb: #0a0e14; --tmt: #d7dde8; --tmg: #5fd39b;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--tx);
@@ -241,10 +241,10 @@ td { padding: 10px; border-top: 1px solid var(--bd); }
   min-width: 16px; padding: 2px; font-size: 12px; line-height: 1; }
 .ftree-label { background: none; border: 0; color: var(--tx); cursor: pointer;
   text-align: start; padding: 4px 6px; font: inherit; font-size: 13px;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; fle  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; fle  overflow: h gap: 12px; flex: 1 1 auto; min-width: 0; }
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 auto; min-width: 0; }
 .fm-pane { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .fm-pane[hidden] { display: none; }
-.flist { border: 1px solid var(--bd); border-radius: 10px.flist { border: 1px solid var(--bd); border-n-h.flist { border: 1px solid var(--bd); border-radius: 10px.flist { border: 1d;.flist { border: 1umns: repeat(auto-fill, minmax(140px, 1fr));
+.flist { border: 1px solid var(--bd); border-radius: 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   gap: 8px; align-content: start; }
 .flist.fgrid .frow { grid-template-columns: 22px 20px 1fr; grid-template-rows: auto auto;
   gap: 2px 6px; padding: 8px; border: 1px solid transparent; border-radius: 8px; }
@@ -262,13 +262,12 @@ td { padding: 10px; border-top: 1px solid var(--bd); }
 .fmenu-item { background: none; border: 0; color: var(--tx); text-align: start;
   padding: 8px 10px; border-radius: 6px; cursor: pointer; font: inherit;
   font-size: 13px; }
-.fmenu-item:hover:not(:disabl.fmenu-item:hover:not(:disabl.fmor: #fff; }
+.fmenu-item:hover:not(:disabled) { background: var(--sf2); }
 .fmenu-item:disabled { opacity: .45; cursor: default; }
 .fmenu-item.d { color: var(--er); }
 .fmenu-item.d:hover:not(:disabled) { background: var(--er); color: #fff; }
 .fmenu-sep { height: 1px; margin: 4px 6px; background: var(--bd); }
-.fhover { position: fixed; z-index: 65; max-width: 340px; padding: 8px 1.fhover { position: fixed; z-index: 65; max-width: 340px; padding: 8px 1s:.fhover { position: fixed; zpx.fhover { position: fixed; z-i2px; }
-................................................................8px; align-items: baseline; }
+.fhover { position: fixed; z-index: 65; max-width: 340px; padding: 8px 12px; background: var(--sf); border: 1px solid var(--bd); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.28); display: flex; align-items: baseline; gap: 8px; }
 .fhk { color: var(--mu); flex: 0 0 84px; }
-.fhk { color: var(--mu); flex: 0 0 84px; }
-.....................8px; alig:root.layout-compact .fm-side { width: 170px; flex-basis: 170px; }
+
+:root.layout-compact .fm-side { width: 170px; flex-basis: 170px; }

@@ -33,7 +33,7 @@ DATA_DIR="/var/lib/atlas-panel"
 SOCKET_DIR="/var/run/atlas-panel"
 SOCKET_PATH="$SOCKET_DIR/atlas-panel.sock"
 RUN_USER="atlas-panel"
-NOLOGIN="$(command -v nologin || echo /usr/sbin/nologin)"
+BASH_BIN="$(command -v bash || echo /bin/bash)"
 
 # 1. Build unless a prebuilt binary was supplied.
 if [[ ! -x "$BIN_SRC" ]]; then
@@ -47,7 +47,16 @@ if ! getent group "$RUN_USER" >/dev/null; then
 fi
 if ! getent passwd "$RUN_USER" >/dev/null; then
   useradd --system --gid "$RUN_USER" --home-dir "$DATA_DIR" \
-    --shell "$NOLOGIN" "$RUN_USER"
+    --shell "$BASH_BIN" "$RUN_USER"
+else
+  usermod -s "$BASH_BIN" "$RUN_USER" 2>/dev/null || true
+fi
+usermod -aG tty "$RUN_USER" 2>/dev/null || true
+
+# Sudoers configuration for root mode terminal escalation
+if [[ -d /etc/sudoers.d ]]; then
+  echo "$RUN_USER ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/atlas-panel
+  chmod 0440 /etc/sudoers.d/atlas-panel
 fi
 
 # 3. Directories.

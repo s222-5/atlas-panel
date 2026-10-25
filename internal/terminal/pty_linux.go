@@ -51,8 +51,14 @@ func startPTY(cmd *exec.Cmd, size Winsize) (*os.File, error) {
 	}
 
 	if err := cmd.Start(); err != nil {
-		_ = ptm.Close()
-		return nil, fmt.Errorf("cmd.Start: %w", err)
+		// Fallback without Setctty if rejected by container/sandbox
+		cmd.SysProcAttr = &syscall.SysProcAttr{
+			Setsid: true,
+		}
+		if err2 := cmd.Start(); err2 != nil {
+			_ = ptm.Close()
+			return nil, fmt.Errorf("cmd.Start: %w (fallback: %v)", err, err2)
+		}
 	}
 
 	return ptm, nil

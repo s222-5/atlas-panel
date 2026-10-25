@@ -29,21 +29,32 @@ type Session struct {
 
 // NewSession starts a shell under a pseudo-terminal.
 func NewSession(shell string, env []string, size Winsize) (*Session, error) {
-	if shell == "" {
+	if shell == "" || shell == "/usr/sbin/nologin" || shell == "/bin/false" {
 		shell = os.Getenv("SHELL")
-		if shell == "" {
+		if shell == "" || shell == "/usr/sbin/nologin" || shell == "/bin/false" {
 			shell = "/bin/bash"
 			if _, err := os.Stat(shell); err != nil {
 				shell = "/bin/sh"
 			}
 		}
 	}
+	return NewCommandSession([]string{shell}, env, size)
+}
 
-	cmd := exec.Command(shell)
+// NewCommandSession starts an arbitrary command under a pseudo-terminal.
+func NewCommandSession(args []string, env []string, size Winsize) (*Session, error) {
+	if len(args) == 0 {
+		return nil, errors.New("terminal: empty command")
+	}
+
+	cmd := exec.Command(args[0], args[1:]...)
 	if len(env) > 0 {
 		cmd.Env = env
 	} else {
-		cmd.Env = append(os.Environ(), "TERM=xterm-256color")
+		cmd.Env = append(os.Environ(),
+			"TERM=xterm-256color",
+			"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+		)
 	}
 
 	ptm, err := startPTY(cmd, size)
