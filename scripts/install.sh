@@ -53,11 +53,9 @@ else
 fi
 usermod -aG tty "$RUN_USER" 2>/dev/null || true
 
-# Sudoers configuration for root mode terminal escalation
-if [[ -d /etc/sudoers.d ]]; then
-  echo "$RUN_USER ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/atlas-panel
-  chmod 0440 /etc/sudoers.d/atlas-panel
-fi
+# NOT: sudoers NOPASSWD entries intentionally omitted.
+# The two-process model keeps the panel unprivileged; privileged operations
+# go through the root helper over signed IPC, not via sudo from the panel.
 
 # 3. Directories.
 install -d -m 0750 -o "$RUN_USER" -g "$RUN_USER" "$DATA_DIR"

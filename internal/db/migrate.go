@@ -22,6 +22,7 @@ var jsonCollections = []string{
 	"undo_entries.json",
 	"audit_log.json",
 	"snippets.json",
+	"undo_requests.json",
 }
 
 // migrateIfNeeded runs the step-D JSON-to-SQLite migration exactly once,

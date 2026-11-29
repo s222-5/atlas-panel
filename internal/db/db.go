@@ -16,6 +16,8 @@ import (
 	"time"
 
 	_ "modernc.org/sqlite"
+
+	"github.com/atlas-panel/atlas/internal/models"
 )
 
 // Common errors.
@@ -87,7 +89,112 @@ func (s *Store) Close() error {
 	return s.db.Close()
 }
 
-// ---------------------------------------------------------------------------
+func scanUndoRequest(sc rowScanner) (models.UndoRequest, error) {
+	var r models.UndoRequest
+	var decidedAt, createdAt, expiresAt string
+	if err := sc.Scan(&r.ID, &r.AuditLogID, &r.RequesterID, &r.RequesterName, &r.Reason, &r.Status, &r.Strategy, &r.DecidedBy, &decidedAt, &r.DecisionNote, &createdAt, &expiresAt); err != nil {
+		return r, err
+	}
+	r.DecidedAt = parseTime(decidedAt)
+	r.CreatedAt = parseTime(createdAt)
+	r.DecidedExpiresAt = parseTime(expiresAt)
+	return r, nil
+}
+
+// GetUndoRequestByID returns a single undo request by ID.
+func (s *Store) GetUndoRequestByID(id string) (*models.UndoRequest, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	row := s.db.QueryRow(`SELECT id, audit_log_id, requester_id, requester_name, reason, status, strategy, decided_by, decided_at, decision_note, created_at, decided_expires_at FROM undo_requests WHERE id = ?`, id)
+	r, err := scanUndoRequest(row)
+	if err != nil {
+		return nil, err
+	}
+	return &r, nil
+}
+
+// GetUndoRequestByAuditLog returns the undo request linked to an audit log ID.
+func (s *Store) GetUndoRequestByAuditLog(auditLogID string) (*models.UndoRequest, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	row := s.db.QueryRow(`SELECT id, audit_log_id, requester_id, requester_name, reason, status, strategy, decided_by, decided_at, decision_note, created_at, decided_expires_at FROM undo_requests WHERE audit_log_id = ?`, auditLogID)
+	r, err := scanUndoRequest(row)
+	if err != nil {
+		return nil, err
+	}
+	return &r, nil
+}
+
+// GetUndoRequestsByRequester returns all undo requests by a specific requester.
+func (s *Store) GetUndoRequestsByRequester(requesterID string) ([]models.UndoRequest, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	rows, err := s.db.Query(`SELECT id, audit_log_id, requester_id, requester_name, reason, status, strategy, decided_by, decided_at, decision_note, created_at, decided_expires_at FROM undo_requests WHERE requester_id = ? ORDER BY created_at DESC`, requesterID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var requests []models.UndoRequest
+	for rows.Next() {
+		r, err := scanUndoRequest(rows)
+		if err != nil {
+			return nil, err
+		}
+		requests = append(requests, r)
+	}
+	return requests, nil
+}
+
+// GetAllUndoRequests returns all undo requests in the system.
+func (s *Store) GetAllUndoRequests() ([]models.UndoRequest, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	rows, err := s.db.Query(`SELECT id, audit_log_id, requester_id, requester_name, reason, status, strategy, decided_by, decided_at, decision_note, created_at, decided_expires_at FROM undo_requests ORDER BY created_at DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var requests []models.UndoRequest
+	for rows.Next() {
+		r, err := scanUndoRequest(rows)
+		if err != nil {
+			return nil, err
+		}
+		requests = append(requests, r)
+	}
+	return requests, nil
+}
+
+// UpdateUndoRequest updates an existing undo request.
+func (s *Store) UpdateUndoRequest(request models.UndoRequest) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	_, err := s.db.Exec(`UPDATE undo_requests SET status = ?, decided_by = ?, decided_at = ?, decision_note = ?, strategy = ? WHERE id = ?`,
+		request.Status, request.DecidedBy, fmtTime(request.DecidedAt), request.DecisionNote, request.Strategy, request.ID)
+	return err
+}
+
+// CreateUndoRequest creates a new undo request.
+func (s *Store) CreateUndoRequest(request models.UndoRequest) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	_, err := s.db.Exec(
+		`INSERT INTO undo_requests (id, audit_log_id, requester_id, requester_name, reason, status, strategy, decided_by, decided_at, decision_note, created_at, decided_expires_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		request.ID, request.AuditLogID, request.RequesterID, request.RequesterName,
+		request.Reason, request.Status, request.Strategy, request.DecidedBy,
+		fmtTime(request.DecidedAt), request.DecisionNote, fmtTime(request.CreatedAt),
+		fmtTime(request.DecidedExpiresAt),
+	)
+	return err
+}
+
 // Encoding helpers
 // ---------------------------------------------------------------------------
 

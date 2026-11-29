@@ -122,6 +122,67 @@ func (s *Store) CleanExpiredSessions() (int, error) {
 	return int(n), nil
 }
 
+// GetUserSessions returns all unexpired sessions for a user, sorted by recent activity.
+func (s *Store) GetUserSessions(userID string) ([]models.Session, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	rows, err := s.db.Query(`SELECT `+sessionColumns+` FROM sessions
+		WHERE user_id = ? AND expires_at > ?
+		ORDER BY last_activity_at DESC`, userID, fmtTime(time.Now()))
+	if err != nil {
+		return nil, fmt.Errorf("db: get user sessions: %w", err)
+	}
+	defer rows.Close()
+
+	var out []models.Session
+	for rows.Next() {
+		se, err := scanSession(rows)
+		if err != nil {
+			return nil, fmt.Errorf("db: get user sessions: %w", err)
+		}
+		out = append(out, se)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("db: get user sessions: %w", err)
+	}
+	if out == nil {
+		out = []models.Session{}
+	}
+	return out, nil
+}
+
+// DeleteSessionByID deletes a single session by its ID and userID.
+func (s *Store) DeleteSessionByID(id, userID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	ok, err := affected(s.db.Exec(`DELETE FROM sessions WHERE id = ? AND user_id = ?`, id, userID))
+	if err != nil {
+		return fmt.Errorf("db: delete session by id: %w", err)
+	}
+	if !ok {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// DeleteOtherUserSessions deletes all sessions for a user except the one with currentToken.
+func (s *Store) DeleteOtherUserSessions(userID, currentToken string) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	res, err := s.db.Exec(`DELETE FROM sessions WHERE user_id = ? AND token != ?`, userID, currentToken)
+	if err != nil {
+		return 0, fmt.Errorf("db: delete other sessions: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("db: delete other sessions: %w", err)
+	}
+	return int(n), nil
+}
+
 // ---------------------------------------------------------------------------
 // Root Sessions
 // ---------------------------------------------------------------------------

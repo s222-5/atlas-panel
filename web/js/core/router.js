@@ -17,6 +17,7 @@ const viewTitles = {
   accounts: 'nav.accounts',
   setup: 'setup.title',
   login: 'login.title',
+  profile: 'profile.title',
 };
 
 export function registerView(name, loader) {
@@ -57,10 +58,17 @@ export async function navigate(name, params = {}) {
     btn.classList.toggle('active', isActive);
   });
 
-  // Update page title
+  // Update page title for desktop and mobile
+  const titleText = viewTitles[name] ? t(viewTitles[name], name) : name;
   const titleEl = document.getElementById('page-title');
-  if (titleEl && viewTitles[name]) {
-    titleEl.textContent = t(viewTitles[name], name);
+  if (titleEl) titleEl.textContent = titleText;
+  const mobTitleEl = document.getElementById('mobile-page-title');
+  if (mobTitleEl) mobTitleEl.textContent = titleText;
+
+  // Jump to search input is shown on dashboard
+  const searchInput = document.getElementById('tp-search');
+  if (searchInput) {
+    searchInput.hidden = name !== 'dashboard';
   }
 
   try {

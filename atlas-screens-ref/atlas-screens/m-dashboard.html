@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atlas Mobile Dashboard</title>
+<link rel="stylesheet" href="atlas.css">
+<link rel="stylesheet" href="mobile.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap">
+<style>body{margin:0}</style>
+<style>[hidden]{display:none!important}body{margin:0}body{display:flex;justify-content:center;background:var(--bg)}.ph{width:100%;max-width:390px;height:100vh;height:100dvh;max-height:844px;box-shadow:0 0 0 1px var(--bd)}</style>
+</head>
+<body>
+<div class="ph">
+<header class="mtop">
+<h1>Dashboard</h1>
+<a class="bt ic r" href="m-root.html" aria-label="Enter root mode"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg></a>
+<a class="av" href="m-profile.html" aria-label="Profile" style="width:40px;height:40px;margin-left:2px">AD</a>
+</header>
+<div class="mc">
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
+<div class="cd"><span class="lbl">CPU</span><div style="font-size:26px;font-weight:600;margin:6px 0 8px;letter-spacing:-.02em">34%</div><div class="bar"><i style="width:34%"></i></div><div class="mu" style="font-size:12px;margin-top:8px">4 cores · load 0.82</div></div>
+<div class="cd"><span class="lbl">Memory</span><div style="font-size:26px;font-weight:600;margin:6px 0 8px;letter-spacing:-.02em">70%</div><div class="bar"><i style="width:70%"></i></div><div class="mu" style="font-size:12px;margin-top:8px">11.2 of 16 GB</div></div>
+<div class="cd"><span class="lbl">Disk</span><div style="font-size:26px;font-weight:600;margin:6px 0 8px;letter-spacing:-.02em">44%</div><div class="bar"><i style="width:44%"></i></div><div class="mu" style="font-size:12px;margin-top:8px">212 of 480 GB</div></div>
+<div class="cd"><span class="lbl">Network</span><div style="font-size:26px;font-weight:600;margin:6px 0 8px;letter-spacing:-.02em">18.4<span class="mu" style="font-size:12px;font-weight:500"> Mb/s</span></div><div class="bar"><i style="width:18%"></i></div><div class="mu" style="font-size:12px;margin-top:8px">↓ 18.4 · ↑ 3.1</div></div>
+</div>
+<div class="cd flush">
+<div class="cdh" style="padding:6px 8px 6px 16px"><h2>Services</h2><a class="bt sm g" href="m-services.html">Manage</a></div>
+<div class="mrow"><span class="tag ok"><span class="dot"></span>Running</span><span class="mono" style="flex:1;font-size:13px">nginx</span><span class="mu mono" style="font-size:12px">12d</span></div>
+<div class="mrow"><span class="tag ok"><span class="dot"></span>Running</span><span class="mono" style="flex:1;font-size:13px">postgresql</span><span class="mu mono" style="font-size:12px">12d</span></div>
+<div class="mrow"><span class="tag er"><span class="dot"></span>Stopped</span><span class="mono" style="flex:1;font-size:13px">fail2ban</span><span class="mu mono" style="font-size:12px">—</span></div>
+</div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+<a class="bt" href="m-services.html">Restart service</a>
+<a class="bt" href="m-terminal.html">Terminal</a>
+<a class="bt" href="m-accounts.html">Add user</a>
+<a class="bt" href="m-files.html">Files</a>
+</div>
+<div class="cd flush">
+<div class="cdh" style="padding:6px 8px 6px 16px"><h2>Recent activity</h2><a class="bt sm g" href="m-audit-log.html">View log</a></div>
+<div class="mrow"><span class="tag ok">OK</span><div style="flex:1;min-width:0"><div class="mono" style="font-size:13px">service.restart</div><div class="mu" style="font-size:12px">admin → nginx.service</div></div><span class="mu" style="font-size:12px">2 min</span></div>
+</div>
+</div>
+<nav class="mbb" aria-label="Main">
+<a class="mtab on" href="m-dashboard.html" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"></rect><rect x="14" y="3" width="7" height="5" rx="1.5"></rect><rect x="14" y="12" width="7" height="9" rx="1.5"></rect><rect x="3" y="16" width="7" height="5" rx="1.5"></rect></svg>Dashboard</a>
+<a class="mtab" href="m-files.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>Files</a>
+<a class="mtab" href="m-terminal.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l6 6-6 6M13 18h7"></path></svg>Terminal</a>
+<a class="mtab" href="m-services.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1.5"></rect><rect x="3" y="14" width="18" height="6" rx="1.5"></rect><path d="M7 7h.01M7 17h.01"></path></svg>Services</a>
+<a class="mtab" href="m-audit-log.html"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>Audit log</a>
+</nav>
+</div>
+</body>
+</html>

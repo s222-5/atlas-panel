@@ -103,7 +103,7 @@ func TestEmbeddedFilesPresent(t *testing.T) {
 		"js/core/api.js", "js/core/state.js", "js/core/router.js",
 		"js/views/auth.js", "js/views/dashboard.js", "js/views/services.js",
 		"js/views/activity.js", "js/views/files.js", "js/views/terminal.js",
-		"js/views/accounts.js",
+		"js/views/accounts.js", "js/views/profile.js",
 		"locales/en.json", "locales/tr.json",
 		"vendor/import-map.json", "vendor/MANIFEST.json",
 		"vendor/xterm/xterm.mjs", "vendor/xterm/xterm.css",

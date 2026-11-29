@@ -25,9 +25,11 @@ func startPTY(cmd *exec.Cmd, size Winsize) (*os.File, error) {
 	}
 
 	// 2. Unlock slave (unlockpt)
-	if err := unix.IoctlSetInt(int(ptm.Fd()), unix.TIOCSPTLCK, 0); err != nil {
+	// TIOCSPTLCK expects a pointer to an int (lock = 0), not a raw integer.
+	// Passing uintptr(0) via IoctlSetInt yields EFAULT (bad address).
+	if err := unix.IoctlSetPointerInt(int(ptm.Fd()), unix.TIOCSPTLCK, 0); err != nil {
 		_ = ptm.Close()
-		return nil, fmt.Errorf("ioctl TIOCSPTLCK: %w", err)
+		return nil, fmt.Errorf("ioctl TIOCSPTLCK (unlockpt): %w", err)
 	}
 
 	ptsName := fmt.Sprintf("/dev/pts/%d", ptn)

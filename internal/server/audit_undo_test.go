@@ -399,3 +399,141 @@ func TestUndoPermissionHTTP(t *testing.T) {
 		t.Fatalf("file should be removed, stat err=%v", err)
 	}
 }
+
+func TestUndoRequestAndApproveFlow(t *testing.T) {
+	env := newUndoTestEnv(t)
+	op := env.addUserSession(t, "u-op", "op", models.RoleOperator)
+	csrf := env.csrf.Value
+
+	// Create a reversible entry by superuser
+	path := filepath.Join(t.TempDir(), "test-file.txt")
+	if err := os.WriteFile(path, []byte("data"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	al, err := audit.NewLogger(env.store).Log(audit.LogEntry{
+		UserID: env.rootUserID(t), Username: "root",
+		EventCode: models.EventFileCreate, Target: path, Status: "success",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := env.engine.RecordFileCreate(al.ID, path); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Operator requests undo
+	reqBody := `{"audit_log_id":"` + al.ID + `","reason":"accidentally created"}`
+	resp := doReq(t, http.MethodPost, env.ts.URL+"/api/undo/request", reqBody,
+		[]*http.Cookie{op, env.csrf}, csrf)
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("operator undo request: got %d, want 201", resp.StatusCode)
+	}
+
+	// 2. Operator lists requests -> sees own request
+	resp = doReq(t, http.MethodGet, env.ts.URL+"/api/undo/requests", "",
+		[]*http.Cookie{op, env.csrf}, csrf)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("operator list requests: got %d, want 200", resp.StatusCode)
+	}
+
+	// 3. Superuser tries approve without root mode -> 403
+	reqs, err := env.store.GetAllUndoRequests()
+	if err != nil || len(reqs) == 0 {
+		t.Fatalf("expected undo request in db, err=%v", err)
+	}
+	reqID := reqs[0].ID
+
+	resp = doReq(t, http.MethodPost, env.ts.URL+"/api/undo/approve",
+		`{"request_id":"`+reqID+`"}`, []*http.Cookie{env.session, env.csrf}, csrf)
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("approve without root mode: got %d, want 403", resp.StatusCode)
+	}
+
+	// 4. Superuser activates root mode and approves
+	env.activateRoot(t)
+	resp = doReq(t, http.MethodPost, env.ts.URL+"/api/undo/approve",
+		`{"request_id":"`+reqID+`"}`, []*http.Cookie{env.session, env.csrf}, csrf)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("approve with root mode: got %d, want 200", resp.StatusCode)
+	}
+
+	// 5. Verify request is approved and file was removed
+	updatedReq, err := env.store.GetUndoRequestByID(reqID)
+	if err != nil || updatedReq.Status != "approved" {
+		t.Fatalf("request status = %q, want approved", updatedReq.Status)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("file should have been removed by undo")
+	}
+}
+
+func TestUndoRequestRejectAndCancelFlow(t *testing.T) {
+	env := newUndoTestEnv(t)
+	op := env.addUserSession(t, "u-op2", "op2", models.RoleOperator)
+	csrf := env.csrf.Value
+
+	al, err := audit.NewLogger(env.store).Log(audit.LogEntry{
+		UserID: env.rootUserID(t), Username: "root",
+		EventCode: models.EventServiceStart, Target: "nginx.service", Status: "success",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Operator requests undo
+	resp := doReq(t, http.MethodPost, env.ts.URL+"/api/undo/request",
+		`{"audit_log_id":"`+al.ID+`","reason":"wrong service started"}`,
+		[]*http.Cookie{op, env.csrf}, csrf)
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("operator undo request: got %d, want 201", resp.StatusCode)
+	}
+
+	reqs, err := env.store.GetAllUndoRequests()
+	if err != nil || len(reqs) == 0 {
+		t.Fatalf("expected undo request in db, err=%v", err)
+	}
+	reqID := reqs[0].ID
+
+	// Superuser rejects request
+	resp = doReq(t, http.MethodPost, env.ts.URL+"/api/undo/reject",
+		`{"request_id":"`+reqID+`","reason":"service must stay running"}`,
+		[]*http.Cookie{env.session, env.csrf}, csrf)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("superuser reject: got %d, want 200", resp.StatusCode)
+	}
+
+	updatedReq, _ := env.store.GetUndoRequestByID(reqID)
+	if updatedReq.Status != "rejected" {
+		t.Fatalf("request status = %q, want rejected", updatedReq.Status)
+	}
+}
+
+func TestAuditChainExport(t *testing.T) {
+	env := newUndoTestEnv(t)
+	resp := doReq(t, http.MethodGet, env.ts.URL+"/api/audit/chain-export", "",
+		[]*http.Cookie{env.session, env.csrf}, env.csrf.Value)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("chain export: got %d, want 200", resp.StatusCode)
+	}
+}
+
+func TestSystemEventsAccess(t *testing.T) {
+	env := newUndoTestEnv(t)
+	user := env.addUserSession(t, "u-reg", "reg", models.RoleUser)
+	op := env.addUserSession(t, "u-op3", "op3", models.RoleOperator)
+	csrf := env.csrf.Value
+
+	// 1. Regular user gets 403 Forbidden
+	resp := doReq(t, http.MethodGet, env.ts.URL+"/api/system-events", "",
+		[]*http.Cookie{user, env.csrf}, csrf)
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("regular user system events: got %d, want 403", resp.StatusCode)
+	}
+
+	// 2. Operator gets past auth (helper is nil in test env -> 503 Service Unavailable)
+	resp = doReq(t, http.MethodGet, env.ts.URL+"/api/system-events", "",
+		[]*http.Cookie{op, env.csrf}, csrf)
+	if resp.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("operator system events with nil helper: got %d, want 503", resp.StatusCode)
+	}
+}

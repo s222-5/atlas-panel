@@ -74,6 +74,10 @@ func (s *Server) handleServiceAction(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "unknown user")
 		return
 	}
+	if !canUseRootMode(user.Role) {
+		writeError(w, http.StatusForbidden, "admin or superuser required")
+		return
+	}
 
 	var req serviceActionRequest
 	if err := decodeJSON(w, r, &req); err != nil {

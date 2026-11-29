@@ -1,4 +1,4 @@
-// Services View (systemd unit controls and status)
+// Services View — systemd unit controls, status, root protection & reversible undo
 import { api } from '../core/api.js';
 import { t, format } from '../core/i18n.js';
 import { getState, subscribe } from '../core/state.js';
@@ -10,29 +10,47 @@ export async function mount(container) {
   const isRoot = getState().rootMode.active;
 
   container.innerHTML = `
-    <div class="cd">
-      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
-        <h2 style="font-size: 18px; margin: 0;">${t('services.title', 'Services')}</h2>
-        <div class="toolbar" style="margin: 0;">
-          <button type="button" id="services-refresh" class="bt">${t('services.refresh', 'Refresh')}</button>
+    <div style="display: flex; flex-direction: column; gap: 20px;">
+      <!-- Root mode warning banner if not in root mode -->
+      <div id="services-root-warning" style="display: ${isRoot ? 'none' : 'flex'}; align-items: center; gap: 14px; padding: 14px 20px; border: 1px solid rgba(255,155,61,.4); border-radius: 12px; background: rgba(255,155,61,.08); flex-wrap: wrap;">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#ff9b3d" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="4" y="11" width="16" height="10" rx="2"></rect>
+          <path d="M8 11V7a4 4 0 0 1 8 0v4"></path>
+        </svg>
+        <span style="flex: 1; min-width: 240px;">${t('services.rootRequiredNotice', 'Service actions need root mode. Enter root mode to start, stop, restart, enable or disable a service.')}</span>
+        <button type="button" id="services-btn-root" class="bt r sm">${t('root.enable', 'Enter root mode')}</button>
+      </div>
+
+      <!-- Services Flush Card -->
+      <div class="cd flush">
+        <div class="cdh">
+          <h2>${t('services.title', 'Services')}</h2>
+          <button type="button" id="services-refresh" class="bt sm g">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"></path></svg>
+            ${t('services.refresh', 'Refresh')}
+          </button>
+        </div>
+        <div id="services-list">
+          <div class="mu" style="font-size: 13px; padding: 16px 20px;">${t('services.refresh', 'Loading')}…</div>
         </div>
       </div>
-      <p class="hint">${t('services.hint', 'systemd service status and controls. Actions are audited and reversible via undo.')}</p>
-      <p id="services-root-warning" class="root-warning" ${isRoot ? 'hidden' : ''}>${t('root.required', 'Root mode is required for service actions. Enable it from the dashboard.')}</p>
 
-      <div id="services-list" class="services-list"></div>
-
-      <div id="services-undo-bar" class="undo-bar" hidden>
-        <span id="services-undo-text"></span>
-        <button type="button" id="services-undo-btn" class="bt">${t('activity.undo', 'Undo')}</button>
+      <!-- Undo Notification Toast -->
+      <div id="services-undo-bar" class="toast" hidden>
+        <span class="tag ok">Done</span>
+        <span style="flex: 1;" id="services-undo-text"></span>
+        <button type="button" id="services-undo-btn" class="bt sm">${t('activity.undo', 'Undo')}</button>
       </div>
 
       <p class="error" id="services-error" hidden></p>
     </div>
   `;
 
-  const refreshBtn = container.querySelector('#services-refresh');
-  refreshBtn?.addEventListener('click', () => loadServices(container));
+  // Bind Header Controls
+  container.querySelector('#services-refresh')?.addEventListener('click', () => loadServices(container));
+  container.querySelector('#services-btn-root')?.addEventListener('click', () => {
+    document.getElementById('root-modal').hidden = false;
+  });
 
   const undoBtn = container.querySelector('#services-undo-btn');
   undoBtn?.addEventListener('click', () => {
@@ -41,6 +59,7 @@ export async function mount(container) {
     }
   });
 
+  // Event delegation for unit actions
   const listContainer = container.querySelector('#services-list');
   listContainer?.addEventListener('click', async (e) => {
     const btn = e.target.closest('button[data-unit]');
@@ -70,9 +89,10 @@ export async function mount(container) {
     }
   });
 
+  // Subscribe to live root state changes
   unsubscribeState = subscribe((st) => {
     const warn = container.querySelector('#services-root-warning');
-    if (warn) warn.hidden = st.rootMode.active;
+    if (warn) warn.style.display = st.rootMode.active ? 'none' : 'flex';
     container.querySelectorAll('#services-list .bt').forEach((b) => {
       b.disabled = !st.rootMode.active;
     });
@@ -93,13 +113,12 @@ async function loadServices(container) {
   const box = container.querySelector('#services-list');
   if (!box) return;
   showError(container, '');
-  box.innerHTML = `<div class="mu" style="font-size: 13px;">${t('services.refresh', 'Refresh')}…</div>`;
 
   try {
     const data = await api('/api/services');
     const list = Array.isArray(data.services) ? data.services : [];
     if (!list.length) {
-      box.innerHTML = `<div class="mu" style="font-size: 13px;">${t('services.empty', 'No services found.')}</div>`;
+      box.innerHTML = `<div class="mu" style="font-size: 13px; padding: 16px 20px;">${t('services.empty', 'No services found.')}</div>`;
       return;
     }
     box.innerHTML = '';
@@ -114,48 +133,39 @@ async function loadServices(container) {
 
 function renderServiceRow(u, isRoot) {
   const row = document.createElement('div');
-  row.className = 'cd row';
-  row.style.justifyContent = 'space-between';
-  row.style.padding = '12px 16px';
-  row.style.marginBottom = '8px';
+  row.className = 'row';
+
+  const isRunning = !!u.active;
+  const statusTag = isRunning
+    ? `<span class="tag ok" style="width: 88px;"><span class="dot"></span>${t('services.running', 'Running')}</span>`
+    : `<span class="tag er" style="width: 88px;"><span class="dot"></span>${t('services.stopped', 'Stopped')}</span>`;
 
   const info = document.createElement('div');
-  info.style.display = 'flex';
-  info.style.flexDirection = 'column';
-  info.style.gap = '2px';
+  info.style.flex = '1';
+  info.style.minWidth = '200px';
 
-  const titleRow = document.createElement('div');
-  titleRow.className = 'row';
-  titleRow.style.gap = '8px';
+  const title = document.createElement('div');
+  title.className = 'mono';
+  title.style.fontWeight = '500';
+  title.textContent = u.name;
 
-  const name = document.createElement('strong');
-  name.className = 'mo';
-  name.textContent = u.name;
-
-  const runBadge = document.createElement('span');
-  runBadge.className = 'pl ' + (u.active ? 'ok' : 'er');
-  runBadge.textContent = u.active
-    ? '● ' + t('services.running', 'Running')
-    : '○ ' + t('services.stopped', 'Stopped');
-
-  titleRow.append(name, runBadge);
-
-  const desc = document.createElement('span');
+  const desc = document.createElement('div');
   desc.className = 'mu';
-  desc.style.fontSize = '12px';
-  desc.textContent = u.description || (u.enabled ? t('services.enabled', 'enabled') : t('services.disabled', 'disabled'));
-  info.append(titleRow, desc);
+  desc.style.fontSize = '13px';
+  desc.textContent = `${u.description || ''} · ${u.enabled ? t('services.enabled', 'enabled') : t('services.disabled', 'disabled')}`;
+
+  info.append(title, desc);
 
   const actions = document.createElement('div');
-  actions.className = 'row';
-  actions.style.gap = '6px';
+  actions.style.display = 'flex';
+  actions.style.gap = '8px';
+  actions.style.flexWrap = 'wrap';
+
   for (const action of ['start', 'stop', 'restart', 'enable', 'disable']) {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'bt';
-    b.style.minHeight = '32px';
-    b.style.padding = '4px 10px';
-    b.style.fontSize = '12px';
+    const isGhost = action === 'enable' || action === 'disable';
+    b.className = isGhost ? 'bt sm g' : 'bt sm';
     b.dataset.unit = u.name;
     b.dataset.action = action;
     b.textContent = t(`services.${action}`, action);
@@ -163,6 +173,7 @@ function renderServiceRow(u, isRoot) {
     actions.appendChild(b);
   }
 
+  row.innerHTML = statusTag;
   row.append(info, actions);
   return row;
 }

@@ -122,3 +122,70 @@ func TestRootRequiresAuthAndCSRF(t *testing.T) {
 		t.Fatalf("without csrf: got %d, want 403", resp.StatusCode)
 	}
 }
+
+func TestRootModeRoleGate(t *testing.T) {
+	ts, setup, _ := newTestEnv(t)
+	superuser, csrf := completeSetup(t, ts, setup)
+
+	for _, tc := range []struct {
+		role models.Role
+		want int
+	}{
+		{models.RoleUser, http.StatusForbidden},
+		{models.RoleAdmin, http.StatusOK},
+	} {
+		t.Run(string(tc.role), func(t *testing.T) {
+			username := "root-test-" + string(tc.role)
+			resp := doReq(t, http.MethodPost, ts.URL+"/api/users",
+				`{"username":"`+username+`","password":"root-test-password","role":"`+string(tc.role)+`"}`,
+				[]*http.Cookie{superuser, csrf}, csrf.Value)
+			if resp.StatusCode != http.StatusCreated {
+				t.Fatalf("create account: got %d, want 201", resp.StatusCode)
+			}
+			resp = doReq(t, http.MethodPost, ts.URL+"/api/login",
+				`{"username":"`+username+`","password":"root-test-password"}`, []*http.Cookie{csrf}, csrf.Value)
+			if resp.StatusCode != http.StatusOK {
+				t.Fatalf("login: got %d, want 200", resp.StatusCode)
+			}
+			session := cookieNamed(t, resp, sessionCookie)
+			loginCSRF := cookieNamed(t, resp, csrfCookie)
+			resp = doReq(t, http.MethodPost, ts.URL+"/api/root/start",
+				`{"password":"root-test-password"}`, []*http.Cookie{session, loginCSRF}, loginCSRF.Value)
+			if resp.StatusCode != tc.want {
+				t.Fatalf("root start: got %d, want %d", resp.StatusCode, tc.want)
+			}
+		})
+	}
+}
+
+func TestRootModeWithDuration(t *testing.T) {
+	ts, setup, _ := newTestEnv(t)
+	session, csrf := completeSetup(t, ts, setup)
+
+	// Start with integer duration 900
+	resp := doReq(t, http.MethodPost, ts.URL+"/api/root/start",
+		`{"password":"correct horse battery staple","duration":900}`,
+		[]*http.Cookie{session, csrf}, csrf.Value)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("root start with int duration: got %d, want 200", resp.StatusCode)
+	}
+	body := readBody(t, resp)
+	if secs, ok := body["root_seconds"].(float64); !ok || secs < 890 || secs > 900 {
+		t.Fatalf("root_seconds = %v, want ~900", body["root_seconds"])
+	}
+
+	// End root mode
+	doReq(t, http.MethodPost, ts.URL+"/api/root/end", "", []*http.Cookie{session, csrf}, csrf.Value)
+
+	// Start with string duration "300"
+	resp = doReq(t, http.MethodPost, ts.URL+"/api/root/start",
+		`{"password":"correct horse battery staple","duration":"300"}`,
+		[]*http.Cookie{session, csrf}, csrf.Value)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("root start with string duration: got %d, want 200", resp.StatusCode)
+	}
+	body = readBody(t, resp)
+	if secs, ok := body["root_seconds"].(float64); !ok || secs < 290 || secs > 300 {
+		t.Fatalf("root_seconds = %v, want ~300", body["root_seconds"])
+	}
+}

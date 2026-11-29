@@ -1,6 +1,7 @@
 package server
 
 import (
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -133,12 +134,17 @@ func (s *Server) handleFileCopy(w http.ResponseWriter, r *http.Request) {
 			"count": strconv.Itoa(len(created))})
 	undoRef := ""
 	if entry != nil && s.opts.Undo != nil {
+		allOk := true
 		for _, c := range created {
 			if err := s.opts.Undo.RecordFileCreate(entry.ID, c); err != nil {
+				log.Printf("server: undo record failed for %s: %v", c, err)
+				allOk = false
 				break
 			}
 		}
-		undoRef = entry.ID
+		if allOk {
+			undoRef = entry.ID
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"count": len(created), "reversible": undoRef != "",

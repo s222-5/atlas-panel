@@ -2,6 +2,7 @@ package filemanager
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -268,4 +269,28 @@ func (m *Manager) copyFile(src, dst string, fi os.FileInfo) error {
 // WriteFile is a convenience wrapper writing a byte slice.
 func (m *Manager) WriteFile(path string, data []byte, capture bool) (bool, *Capture, error) {
 	return m.WriteStream(path, bytes.NewReader(data), capture)
+}
+
+// Open resolves clientPath against allowed roots, opens the underlying file,
+// and ensures it is a regular file. The caller is responsible for closing the
+// returned *os.File.
+func (m *Manager) Open(clientPath string) (*os.File, os.FileInfo, error) {
+	p, err := m.Resolve(clientPath)
+	if err != nil {
+		return nil, nil, err
+	}
+	f, err := os.Open(p)
+	if err != nil {
+		return nil, nil, err
+	}
+	info, err := f.Stat()
+	if err != nil {
+		_ = f.Close()
+		return nil, nil, err
+	}
+	if info.IsDir() {
+		_ = f.Close()
+		return nil, nil, errors.New("filemanager: cannot stream a directory")
+	}
+	return f, info, nil
 }

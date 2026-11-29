@@ -12,6 +12,7 @@ ipc.key
 # Local per-host configuration (example stays tracked)
 /config.yaml
 /config.yml
+/scripts/deploy_vm.py
 
 # Test artifacts
 coverage.out

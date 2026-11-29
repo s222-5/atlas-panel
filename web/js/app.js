@@ -23,6 +23,7 @@ registerView('activity', () => import('./views/activity.js'));
 registerView('files', () => import('./views/files.js'));
 registerView('terminal', () => import('./views/terminal.js'));
 registerView('accounts', () => import('./views/accounts.js'));
+registerView('profile', () => import('./views/profile.js'));
 
 // Auth success hook
 onAuthSuccess((me) => {
@@ -53,39 +54,36 @@ function formatTime(totalSeconds) {
 
 function updateRootDisplay() {
   const app = document.getElementById('app');
-  const banner = document.getElementById('root-banner');
-  const bannerText = document.getElementById('root-seconds');
   const tpRootBtn = document.getElementById('btn-root-toggle');
-  const tpRootPill = document.getElementById('tp-root-pill');
+  const tpRootStatus = document.getElementById('tp-root-status');
+  const tpRootText = document.getElementById('tp-root-text');
   const sbMode = document.getElementById('sb-mode');
+  const mobileRootBtn = document.getElementById('btn-mobile-root');
+  const user = getState().user;
 
   if (app) app.classList.toggle('root', rootActive);
 
   if (rootActive) {
     const formatted = formatTime(rootSeconds);
-    const m = Math.floor(rootSeconds / 60);
-    const s = rootSeconds % 60;
-
-    if (banner) banner.hidden = false;
-    if (bannerText) {
-      bannerText.textContent = format('root.banner', { m: pad(m), s: pad(s) }, `- ends in ${formatted}`);
-    }
+    if (tpRootStatus) tpRootStatus.hidden = false;
+    if (tpRootText) tpRootText.textContent = `Root ${formatted}`;
     if (tpRootBtn) tpRootBtn.hidden = true;
-    if (tpRootPill) {
-      tpRootPill.hidden = false;
-      tpRootPill.textContent = `ROOT ${formatted}`;
-    }
     if (sbMode) {
-      sbMode.textContent = t('root.modeRoot', 'Root mode');
-      sbMode.className = 'rt';
+      sbMode.textContent = t('root.modeRoot', 'Root');
+      sbMode.className = 'tag rt';
+    }
+    if (mobileRootBtn) {
+      mobileRootBtn.classList.add('on');
     }
   } else {
-    if (banner) banner.hidden = true;
-    if (tpRootBtn) tpRootBtn.hidden = false;
-    if (tpRootPill) tpRootPill.hidden = true;
+    if (tpRootStatus) tpRootStatus.hidden = true;
+    if (tpRootBtn && user) tpRootBtn.hidden = false;
     if (sbMode) {
-      sbMode.textContent = t('root.modeNormal', 'Normal mode');
-      sbMode.className = 'mu';
+      sbMode.textContent = t('root.modeNormal', 'Normal');
+      sbMode.className = 'tag';
+    }
+    if (mobileRootBtn) {
+      mobileRootBtn.classList.remove('on');
     }
   }
 
@@ -158,7 +156,11 @@ document.getElementById('root-form')?.addEventListener('submit', async (e) => {
   if (errEl) errEl.hidden = true;
   try {
     const formVals = {};
-    new FormData(e.target).forEach((v, k) => (formVals[k] = String(v)));
+    new FormData(e.target).forEach((v, k) => {
+      const val = String(v).trim();
+      if (val !== '') formVals[k] = val;
+    });
+    if (formVals.duration) formVals.duration = Number(formVals.duration);
     const data = await api('/api/root/start', {
       method: 'POST',
       body: JSON.stringify(formVals),
@@ -264,25 +266,64 @@ document.querySelectorAll('[data-view]').forEach((btn) => {
   });
 });
 
+// Mobile root mode & profile triggers
+document.getElementById('btn-mobile-root')?.addEventListener('click', () => {
+  const errEl = document.getElementById('root-error');
+  if (errEl) errEl.hidden = true;
+  const dialog = document.getElementById('root-modal');
+  if (dialog) dialog.hidden = false;
+});
+
+document.getElementById('btn-mobile-profile')?.addEventListener('click', () => {
+  navigate('profile');
+});
+
+// Global shortcut for Jump to (Ctrl+K or Cmd+K)
+window.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+    const search = document.getElementById('tp-search');
+    if (search && !search.hidden) {
+      e.preventDefault();
+      search.focus();
+      search.select?.();
+    }
+  }
+});
+
 // --- Session & Dashboard Entrance -------------------------------------------
 async function enterDashboard(me) {
   setState({ user: me });
 
   const sbUser = document.getElementById('sb-user');
   const sbRole = document.getElementById('sb-role');
+  const sbAvatar = document.getElementById('sb-avatar');
+  const sbHost = document.getElementById('sb-host');
+  const mobProfile = document.getElementById('btn-mobile-profile');
+  const mobRoot = document.getElementById('btn-mobile-root');
+
+  const initials = (me.username || 'AD').slice(0, 2).toUpperCase();
+
   if (sbUser) sbUser.textContent = me.username;
-  if (sbRole) sbRole.textContent = me.role;
+  if (sbRole) sbRole.textContent = me.role === 'superuser' ? t('accounts.superuser', 'Superuser') : me.role;
+  if (sbAvatar) sbAvatar.textContent = initials;
+  if (mobProfile) {
+    mobProfile.textContent = initials;
+    mobProfile.hidden = false;
+  }
+  if (mobRoot) mobRoot.hidden = false;
+  if (sbHost) sbHost.textContent = window.location.hostname || 'srv-eu-01';
 
   // Show navigation and actions for signed-in sessions
   document.getElementById('sidebar').hidden = false;
   document.getElementById('btn-logout').hidden = false;
   document.getElementById('btn-root-toggle').hidden = false;
 
-  // Show accounts tab if superuser
-  if (me.role === 'superuser') {
-    const accNav = document.getElementById('nav-accounts');
-    if (accNav) accNav.hidden = false;
-  }
+  // Show accounts tab and admin group if superuser
+  const isSuper = me.role === 'superuser';
+  const accNav = document.getElementById('nav-accounts');
+  const lblAdmin = document.getElementById('lbl-admin');
+  if (accNav) accNav.hidden = !isSuper;
+  if (lblAdmin) lblAdmin.hidden = !isSuper;
 
   setRootState(me.root_active, me.root_seconds || 0);
   await navigate('dashboard');
@@ -300,6 +341,11 @@ document.getElementById('btn-logout')?.addEventListener('click', async () => {
   document.getElementById('sidebar').hidden = true;
   document.getElementById('btn-logout').hidden = true;
   document.getElementById('btn-root-toggle').hidden = true;
+  document.getElementById('tp-root-status').hidden = true;
+  const mobProfile = document.getElementById('btn-mobile-profile');
+  const mobRoot = document.getElementById('btn-mobile-root');
+  if (mobProfile) mobProfile.hidden = true;
+  if (mobRoot) mobRoot.hidden = true;
   await navigate('login');
 });
 

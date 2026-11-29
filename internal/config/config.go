@@ -40,6 +40,12 @@ type Config struct {
 	UndoRetentionDays int   `json:"undo_retention_days"`
 	UndoMaxSizeBytes  int64 `json:"undo_max_size_bytes"`
 
+	SystemEventsEnabled   bool
+	MonitoredPaths        []string
+	ExcludePaths          []string
+	UndoRequestExpiryDays int
+	AllowSelfUndo         bool
+	RequireSecondApprover bool
 	// Logging
 	LogLevel string `json:"log_level"` // debug, info, warn, error
 
@@ -56,6 +62,7 @@ func DefaultConfig() *Config {
 		RootModeDefaultDuration: 10 * time.Minute,
 		UndoRetentionDays:       7,
 		UndoMaxSizeBytes:        5 * 1024 * 1024 * 1024, // 5 GB
+		UndoRequestExpiryDays:   14,
 		LogLevel:                "info",
 		Language:                "en",
 	}

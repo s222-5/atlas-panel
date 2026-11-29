@@ -1,10 +1,30 @@
 <!DOCTYPE html>
-<html lang="en" class="lt layout-wide">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script>
+    (function() {
+      try {
+        var saved = localStorage.getItem('atlas-theme') || 'system';
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var isDark = saved === 'dark' || (saved === 'system' && prefersDark);
+        var root = document.documentElement;
+        if (isDark) {
+          root.classList.remove('lt');
+          root.classList.add('dk');
+          root.setAttribute('data-theme', 'dark');
+        } else {
+          root.classList.remove('dk');
+          root.classList.add('lt');
+          root.setAttribute('data-theme', 'light');
+        }
+      } catch (e) {}
+    })();
+  </script>
   <title>Atlas</title>
   <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap">
   <link rel="stylesheet" href="/vendor/xterm/xterm.css">
   <!-- Import map for vendored ESM libraries (kept in sync with web/vendor/import-map.json). -->
   <script type="importmap">
@@ -42,71 +62,175 @@
   </script>
 </head>
 <body>
-  <div id="app" class="app">
-    <div id="root-banner" class="rb" hidden>
-      <div class="rb-text"><strong data-i18n="root.modeRoot">Root mode</strong> <span id="root-seconds"></span></div>
-      <div class="rb-actions">
-        <button type="button" id="btn-root-extend" class="bt" data-i18n="root.extend">Extend</button>
-        <button type="button" id="btn-root-end" class="bt d" data-i18n="root.end">End now</button>
-      </div>
-    </div>
-
+  <div id="app" class="shell">
+    <!-- Desktop Sidebar -->
     <aside id="sidebar" class="sb" hidden>
-      <div class="br">Atlas</div>
-      <nav id="nav">
-        <button type="button" class="nv on" data-view="dashboard">
-          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h8v8H3zM13 3h8v5h-8zM13 11h8v10h-8zM3 14h8v7H3z"/></svg>
-          <span data-i18n="nav.dashboard">Dashboard</span>
-        </button>
-        <button type="button" class="nv" data-view="files">
-          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z"/></svg>
-          <span data-i18n="nav.files">Files</span>
-        </button>
-        <button type="button" class="nv" data-view="terminal">
-          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM7 10l3 2-3 2M12 15h5"/></svg>
-          <span data-i18n="nav.terminal">Terminal</span>
-        </button>
-        <button type="button" class="nv" data-view="services">
-          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
-          <span data-i18n="nav.services">Services</span>
-        </button>
-        <button type="button" class="nv" data-view="activity">
-          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5zM9 8h6M9 12h6M9 16h4"/></svg>
-          <span data-i18n="nav.audit">Audit log</span>
-        </button>
-        <button type="button" class="nv" data-view="accounts" id="nav-accounts" hidden>
-          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
-          <span data-i18n="nav.accounts">Accounts</span>
-        </button>
-      </nav>
-      <div class="me"><span id="sb-user"></span> · <span id="sb-role"></span><br><span id="sb-mode" class="mu" data-i18n="root.modeNormal">Normal mode</span></div>
-    </aside>
-
-    <div class="mn">
-      <div class="tp">
-        <h1 id="page-title" data-i18n="dash.title">Dashboard</h1>
-        <div class="tp-actions">
-          <span id="tp-root-pill" class="pl rt" hidden></span>
-          <button type="button" id="btn-theme" class="bt" data-i18n="theme.toggle">Toggle theme</button>
-          <button type="button" id="btn-root-toggle" class="bt r" data-i18n="root.enable" hidden>Enter root mode</button>
-          <button type="button" id="btn-logout" class="bt" data-i18n="common.logout" hidden>Sign out</button>
+      <div class="brand">
+        <span class="mark" aria-hidden="true">A</span>
+        <div>
+          <div style="font-weight:600;font-size:16px">Atlas</div>
+          <div class="mono mu" style="font-size:12px" id="sb-host">srv-eu-01</div>
         </div>
       </div>
+
+      <div class="lbl" style="padding:20px 12px 8px" data-i18n="nav.workspace">Workspace</div>
+      <button type="button" class="nv on" data-view="dashboard">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"></rect><rect x="14" y="3" width="7" height="5" rx="1.5"></rect><rect x="14" y="12" width="7" height="9" rx="1.5"></rect><rect x="3" y="16" width="7" height="5" rx="1.5"></rect></svg>
+        <span data-i18n="nav.dashboard">Dashboard</span>
+      </button>
+      <button type="button" class="nv" data-view="files">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+        <span data-i18n="nav.files">Files</span>
+      </button>
+      <button type="button" class="nv" data-view="terminal">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l6 6-6 6M13 18h7"></path></svg>
+        <span data-i18n="nav.terminal">Terminal</span>
+      </button>
+      <button type="button" class="nv" data-view="services">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1.5"></rect><rect x="3" y="14" width="18" height="6" rx="1.5"></rect><path d="M7 7h.01M7 17h.01"></path></svg>
+        <span data-i18n="nav.services">Services</span>
+      </button>
+      <button type="button" class="nv" data-view="activity">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
+        <span data-i18n="nav.audit">Audit log</span>
+      </button>
+
+      <div class="lbl" style="padding:20px 12px 8px" id="lbl-admin" data-i18n="nav.admin" hidden>Admin</div>
+      <button type="button" class="nv" data-view="accounts" id="nav-accounts" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"></circle><path d="M2.5 20c.5-3.5 3-5.5 6.5-5.5s6 2 6.5 5.5M17 11a3 3 0 0 0 0-6M21.5 19c-.3-2.3-1.6-3.8-3.5-4.5"></path></svg>
+        <span data-i18n="nav.accounts">Accounts</span>
+      </button>
+      <button type="button" class="nv" data-view="profile" id="nav-profile">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6"></path></svg>
+        <span data-i18n="nav.profile">Profile</span>
+      </button>
+
+      <div style="flex:1"></div>
+      <div class="usr">
+        <span class="av" id="sb-avatar">AD</span>
+        <div style="overflow:hidden;min-width:0;flex:1">
+          <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" id="sb-user"></div>
+          <div class="mu" style="font-size:12px" id="sb-role"></div>
+        </div>
+        <span class="tag" id="sb-mode" style="margin-left:auto" data-i18n="root.modeNormal">Normal</span>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <div class="main">
+      <!-- Mobile Top Bar (< 768px) -->
+      <header class="mtop" id="mobile-top">
+        <h1 id="mobile-page-title" data-i18n="dash.title">Dashboard</h1>
+        <button type="button" id="btn-mobile-root" class="bt ic r" aria-label="Root mode" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>
+        </button>
+        <button type="button" class="av" id="btn-mobile-profile" aria-label="Profile" style="cursor:pointer;" hidden>AD</button>
+      </header>
+
+      <!-- Desktop Top Bar -->
+      <header class="tp" id="desktop-top">
+        <h1 id="page-title" data-i18n="dash.title">Dashboard</h1>
+        <span id="tp-root-status" class="mono mu" style="display:inline-flex;align-items:center;gap:6px;font-size:12px" hidden>
+          <span class="dot" style="color:var(--rt)"></span>
+          <span id="tp-root-text">Root 04:12</span>
+        </span>
+        <div style="flex:1"></div>
+        <input id="tp-search" class="in" placeholder="Jump to…  Ctrl K" aria-label="Jump to" style="width:240px" hidden>
+        <button type="button" id="btn-theme" class="bt ic g" aria-label="Toggle theme">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path></svg>
+        </button>
+        <button type="button" id="btn-root-toggle" class="bt r" data-i18n="root.enable" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>
+          <span data-i18n="root.enable">Enter root mode</span>
+        </button>
+        <button type="button" id="btn-logout" class="bt g" data-i18n="common.logout" hidden>Sign out</button>
+      </header>
+
+      <!-- Dynamic View Container -->
       <div id="view-container" class="ct"></div>
     </div>
 
-    <div id="bottom-bar" class="bb">
-      <button type="button" data-view="dashboard"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h8v8H3zM13 3h8v5h-8zM13 11h8v10h-8zM3 14h8v7H3z"/></svg><span data-i18n="nav.dashboard">Dashboard</span></button>
-      <button type="button" data-view="files"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z"/></svg><span data-i18n="nav.files">Files</span></button>
-      <button type="button" data-view="terminal"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM7 10l3 2-3 2M12 15h5"/></svg><span data-i18n="nav.terminal">Terminal</span></button>
-      <button type="button" data-view="services"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg><span data-i18n="nav.services">Services</span></button>
-      <button type="button" data-view="activity"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg><span data-i18n="nav.audit">Audit log</span></button>
-    </div>
+    <!-- Mobile Bottom Navigation Bar -->
+    <nav id="bottom-bar" class="mbb" aria-label="Main navigation">
+      <button type="button" class="mtab on" data-view="dashboard">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"></rect><rect x="14" y="3" width="7" height="5" rx="1.5"></rect><rect x="14" y="12" width="7" height="9" rx="1.5"></rect><rect x="3" y="16" width="7" height="5" rx="1.5"></rect></svg>
+        <span data-i18n="nav.dashboard">Dashboard</span>
+      </button>
+      <button type="button" class="mtab" data-view="files">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+        <span data-i18n="nav.files">Files</span>
+      </button>
+      <button type="button" class="mtab" data-view="terminal">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l6 6-6 6M13 18h7"></path></svg>
+        <span data-i18n="nav.terminal">Terminal</span>
+      </button>
+      <button type="button" class="mtab" data-view="services">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1.5"></rect><rect x="3" y="14" width="18" height="6" rx="1.5"></rect><path d="M7 7h.01M7 17h.01"></path></svg>
+        <span data-i18n="nav.services">Services</span>
+      </button>
+      <button type="button" class="mtab" data-view="activity">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
+        <span data-i18n="nav.audit">Audit log</span>
+      </button>
+    </nav>
   </div>
 
-  <div id="root-modal" class="ov" hidden><div class="md"><h2 data-i18n="root.start">Start root mode</h2><p class="hint" data-i18n="root.required"></p><form id="root-form"><label><span data-i18n="root.password">Password</span><input name="password" type="password" required autocomplete="current-password"></label><label id="root-totp-row" hidden><span data-i18n="root.totp">2FA code</span><input name="totp" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code"></label><div class="modal-actions"><button type="submit" class="bt p" data-i18n="root.start">Start root mode</button><button type="button" id="btn-root-cancel" class="bt" data-i18n="common.cancel">Cancel</button></div><p class="error" id="root-error" hidden></p></form></div></div>
+  <!-- Root Mode Modal -->
+  <div id="root-modal" class="scrim" hidden>
+    <form class="md" id="root-form" role="dialog" aria-label="Start root mode">
+      <div style="display:flex;align-items:center;gap:12px">
+        <span style="width:40px;height:40px;border-radius:10px;background:rgba(255,155,61,.14);display:flex;align-items:center;justify-content:center;flex:none">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#ff9b3d" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>
+        </span>
+        <div>
+          <h2 data-i18n="root.start">Start root mode</h2>
+          <p class="mu" style="font-size:13px" data-i18n="profile.rootDesc">Time-limited. Every action is logged.</p>
+        </div>
+      </div>
+      <div class="field">
+        <label for="root-duration" data-i18n="profile.duration">Duration</label>
+        <select id="root-duration" name="duration" class="in">
+          <option value="300" data-i18n="profile.5min">5 minutes</option>
+          <option value="900" data-i18n="profile.15min">15 minutes</option>
+          <option value="1800" data-i18n="profile.30min">30 minutes</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="root-pass" data-i18n="root.password">Password</label>
+        <input id="root-pass" name="password" class="in" type="password" required autocomplete="current-password">
+      </div>
+      <div class="field" id="root-totp-row" hidden>
+        <label for="root-totp" data-i18n="root.totp">Authentication code</label>
+        <input id="root-totp" name="totp" class="in mono" inputmode="numeric" placeholder="6 digits" pattern="[0-9]{6}" style="letter-spacing:.2em">
+      </div>
+      <p class="error" id="root-error" hidden></p>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px">
+        <button type="button" id="btn-root-cancel" class="bt g" data-i18n="common.cancel">Cancel</button>
+        <button type="submit" class="bt p" style="background:var(--rt);border-color:var(--rt)" data-i18n="root.start">Start root mode</button>
+      </div>
+    </form>
+  </div>
 
-  <div id="undo-modal" class="ov" hidden><div class="md"><h2 data-i18n="undo.confirmTitle">Undo this action?</h2><p id="undo-desc" class="mo"></p><p id="undo-conflict" class="root-warning" hidden></p><label id="undo-strategy-row" hidden><span data-i18n="undo.strategyLabel">Conflict strategy</span><select id="undo-strategy"><option value="cancel" data-i18n="undo.strategyCancel">Cancel (do nothing)</option><option value="cascade" data-i18n="undo.strategyCascade">Also undo newer changes</option><option value="force" data-i18n="undo.strategyForce">Force (undo this only)</option></select></label><div class="modal-actions"><button type="button" id="undo-yes" class="bt p" data-i18n="undo.confirmYes">Undo</button><button type="button" id="undo-no" class="bt" data-i18n="common.cancel">Cancel</button></div></div></div>
+  <!-- Global Undo Confirmation Dialog -->
+  <div id="undo-modal" class="scrim" hidden>
+    <div class="md" role="dialog" aria-label="Undo action">
+      <h2 data-i18n="undo.confirmTitle">Undo this action?</h2>
+      <p id="undo-desc" class="mono mu" style="font-size:13px"></p>
+      <p id="undo-conflict" class="error" hidden></p>
+      <div class="field" id="undo-strategy-row" hidden>
+        <label for="undo-strategy" data-i18n="undo.strategyLabel">Conflict strategy</label>
+        <select id="undo-strategy" class="in">
+          <option value="cancel" data-i18n="undo.strategyCancel">Cancel (do nothing)</option>
+          <option value="cascade" data-i18n="undo.strategyCascade">Also undo newer changes</option>
+          <option value="force" data-i18n="undo.strategyForce">Force (undo this only)</option>
+        </select>
+      </div>
+      <div class="modal-actions">
+        <button type="button" id="undo-no" class="bt g" data-i18n="common.cancel">Cancel</button>
+        <button type="button" id="undo-yes" class="bt p" data-i18n="undo.confirmYes">Undo</button>
+      </div>
+    </div>
+  </div>
 
   <script type="module" src="/js/app.js"></script>
 </body>

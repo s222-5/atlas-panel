@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atlas Profile</title>
+<link rel="stylesheet" href="atlas.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+.bt.on{background:rgba(91,156,255,.14);border-color:var(--ac);color:var(--ac)}
+.kv{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--bd)}
+.kv:last-child{border-bottom:0}
+</style>
+<style>[hidden]{display:none!important}body{margin:0}</style>
+</head>
+<body>
+<div class="shell">
+<aside class="sb">
+<div class="brand"><span class="mark" aria-hidden="true">A</span><div><div style="font-weight:600;font-size:16px">Atlas</div><div class="mono mu" style="font-size:12px">srv-eu-01</div></div></div>
+<div class="lbl" style="padding:20px 12px 8px">Workspace</div>
+<a class="nv" href="dashboard.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"></rect><rect x="14" y="3" width="7" height="5" rx="1.5"></rect><rect x="14" y="12" width="7" height="9" rx="1.5"></rect><rect x="3" y="16" width="7" height="5" rx="1.5"></rect></svg>Dashboard</a>
+<a class="nv" href="files.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>Files</a>
+<a class="nv" href="terminal.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l6 6-6 6M13 18h7"></path></svg>Terminal</a>
+<a class="nv" href="services.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1.5"></rect><rect x="3" y="14" width="18" height="6" rx="1.5"></rect><path d="M7 7h.01M7 17h.01"></path></svg>Services</a>
+<a class="nv" href="audit-log.html"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>Audit log</a>
+<div class="lbl" style="padding:20px 12px 8px">Admin</div>
+<a class="nv" href="accounts.html"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"></circle><path d="M2.5 20c.5-3.5 3-5.5 6.5-5.5s6 2 6.5 5.5M17 11a3 3 0 0 0 0-6M21.5 19c-.3-2.3-1.6-3.8-3.5-4.5"></path></svg>Accounts</a>
+<a class="nv on" href="profile.html" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6"></path></svg>Profile</a>
+<div style="flex:1"></div>
+<div class="usr"><span class="av">AD</span><div><div style="font-weight:600">admin</div><div class="mu" style="font-size:12px">Superuser</div></div><span class="tag" style="margin-left:auto">Normal</span></div>
+</aside>
+<div class="main">
+<header class="tp">
+<h1 style="font-size:20px;font-weight:600">Profile</h1>
+<div data-if="rootOn" style="display:contents"><span class="mono mu" style="display:inline-flex;align-items:center;gap:6px;font-size:12px"><span class="dot" style="color:var(--rt)"></span>Root 04:12</span></div>
+<div style="flex:1"></div>
+<button class="bt ic g" aria-label="Toggle theme"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path></svg></button>
+<a class="bt g" href="login.html">Sign out</a>
+</header>
+<div class="ct">
+<div class="cd" style="display:flex;align-items:center;gap:20px;flex-wrap:wrap">
+<span class="av" style="width:72px;height:72px;font-size:24px">AD</span>
+<div style="flex:1;min-width:220px">
+<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="font-size:22px;font-weight:600">admin</h2><span class="tag ac">Superuser</span><span class="tag ok"><span class="dot"></span>2FA on</span></div>
+<div class="mu" style="margin-top:4px">Member since Oct 12, 2026 · Last sign in today 14:02</div>
+</div>
+<button class="bt">Change password</button>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start">
+<div style="flex:1 1 420px;min-width:0;display:flex;flex-direction:column;gap:20px">
+<div class="cd">
+<div style="display:flex;align-items:center;gap:10px;margin-bottom:4px"><h2 style="font-size:15px;font-weight:600">Root mode</h2><div data-if="rootOff" style="display:contents"><span class="tag">Off</span></div><div data-if="rootOn" style="display:contents"><span class="tag">On</span></div></div>
+<p class="mu" style="margin-bottom:16px">Time-limited elevated access. Needed for service actions and protected files. Every action is logged.</p>
+<div data-if="rootOff" style="display:contents">
+<div style="display:flex;flex-direction:column;gap:14px">
+<div class="field"><label for="dur">Duration</label><select id="dur" class="in"><option>5 minutes</option><option>15 minutes</option><option>30 minutes</option></select></div>
+<div class="field"><label for="rp">Password</label><input id="rp" class="in" type="password"></div>
+<div class="field"><label for="rc">Authentication code</label><input id="rc" class="in mono" inputmode="numeric" placeholder="6 digits" style="letter-spacing:.2em"></div>
+<button class="bt p" data-act="startRoot" style="background:var(--rt);border-color:var(--rt);align-self:flex-start">Start root mode</button>
+</div>
+</div>
+<div data-if="rootOn" style="display:contents">
+<div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap"><div class="mono" style="font-size:20px;font-weight:500">04:12</div><span class="mu">remaining</span><div style="flex:1"></div><button class="bt g">Extend</button><button class="bt g" data-act="endRoot">End now</button></div>
+</div>
+</div>
+<div class="cd">
+<h2 style="font-size:15px;font-weight:600;margin-bottom:12px">Preferences</h2>
+<div class="kv"><span>Language</span><select class="in" aria-label="Language" style="height:36px"><option>English</option><option>Türkçe</option></select></div>
+<div class="kv"><span>Theme</span><div style="display:flex;gap:6px"><button class="bt sm" data-act="setDark">Dark</button><button class="bt sm" data-act="setLight">Light</button><button class="bt sm" data-act="setSys">System</button></div></div>
+</div>
+</div>
+<div style="flex:1.2 1 460px;min-width:0;display:flex;flex-direction:column;gap:20px">
+<div class="cd">
+<h2 style="font-size:15px;font-weight:600;margin-bottom:12px">Security</h2>
+<div class="kv"><div><div>Password</div><div class="mu" style="font-size:13px">Changed Oct 12, 2026</div></div><button class="bt sm">Change</button></div>
+<div class="kv"><div><div>Two-factor authentication</div><div class="mu" style="font-size:13px">Authenticator app</div></div><div style="display:flex;gap:8px;align-items:center"><span class="tag ok">Enabled</span><button class="bt sm">Backup codes</button></div></div>
+</div>
+<div class="cd flush">
+<div class="cdh"><h2>Active sessions</h2><button class="bt sm d">Sign out other sessions</button></div>
+<div class="row"><div style="flex:1;min-width:200px"><div>Chrome on macOS <span class="tag ok" style="margin-left:8px">This device</span></div><div class="mu" style="font-size:13px">Ashgabat · active now</div></div></div>
+<div class="row"><div style="flex:1;min-width:200px"><div>Safari on iPhone</div><div class="mu" style="font-size:13px">Ashgabat · yesterday 21:40</div></div><button class="bt sm">Revoke</button></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+
+<script>
+(function () {
+var S = { rootOn: false, theme: 'dark', dur: '5 min', themeM: 'Dark' };
+var DURS = ['5 min', '15 min', '30 min'], THEMES = ['Dark', 'Light', 'Auto'];
+function fill(name, items, cur, prefix) {
+var el = document.querySelector('[data-for="' + name + '"]'); if (!el) return;
+el.innerHTML = items.map(function (x) { return '<button class="bt sm' + (x === cur ? ' on' : '') + '" data-act="' + prefix + x + '">' + x + '</button>'; }).join('');
+}
+function render() {
+document.querySelectorAll('[data-if]').forEach(function (el) { var k = el.getAttribute('data-if'); el.hidden = !(k === 'rootOn' ? S.rootOn : !S.rootOn); });
+var map = { setDark: 'dark', setLight: 'light', setSys: 'system' };
+Object.keys(map).forEach(function (a) { var b = document.querySelector('[data-act="' + a + '"]'); if (b) b.classList.toggle('on', S.theme === map[a]); });
+fill('durs', DURS, S.dur, 'dur:'); fill('themes', THEMES, S.themeM, 'theme:');
+}
+document.addEventListener('click', function (e) {
+var b = e.target.closest('[data-act]'); if (!b) return;
+var a = b.getAttribute('data-act');
+if (a === 'startRoot') S.rootOn = true; else if (a === 'endRoot') S.rootOn = false;
+else if (a === 'setDark') S.theme = 'dark'; else if (a === 'setLight') S.theme = 'light'; else if (a === 'setSys') S.theme = 'system';
+else if (a.indexOf('dur:') === 0) S.dur = a.slice(4); else if (a.indexOf('theme:') === 0) S.themeM = a.slice(6);
+render();
+});
+render();
+})();
+</script>
+</body>
+</html>

@@ -84,3 +84,112 @@ type ServiceActionResponse struct {
 	After      models.ServiceUnit `json:"after"`
 	Reversible bool               `json:"reversible"`
 }
+
+// ---------------------------------------------------------------------------
+// System event request types (Stage 1: Sistem Olayları İzleme)
+// ---------------------------------------------------------------------------
+
+const (
+	// TypeAuditSearch queries auditd records for executed commands.
+	TypeAuditSearch Type = "audit.search"
+
+	// TypeLoginsList lists login/logout and failed login records (last/lastb).
+	TypeLoginsList Type = "logins.list"
+
+	// TypeSudoList lists sudo/root usage records (auth.log/secure/journald).
+	TypeSudoList Type = "sudo.list"
+)
+
+// ---------------------------------------------------------------------------
+// audit.search
+// ---------------------------------------------------------------------------
+
+// AuditSearchRequest is the payload of TypeAuditSearch.
+type AuditSearchRequest struct {
+	User    string `json:"user,omitempty"`    // username or auid/uid filter
+	AUID    string `json:"auid,omitempty"`    // audit user ID filter
+	UID     string `json:"uid,omitempty"`     // user ID filter
+	Start   string `json:"start,omitempty"`   // RFC3339
+	End     string `json:"end,omitempty"`     // RFC3339
+	Keyword string `json:"keyword,omitempty"` // command keyword filter
+	Limit   int    `json:"limit,omitempty"`   // 1-200
+	Offset  int    `json:"offset,omitempty"`  // >=0
+}
+
+// AuditSearchEntry is a single parsed auditd record.
+type AuditSearchEntry struct {
+	Time       string `json:"time"`    // RFC3339
+	AUID       string `json:"auid"`    // audit user ID (session owner)
+	UID        string `json:"uid"`     // user ID
+	EUID       string `json:"euid"`    // effective user ID
+	Exe        string `json:"exe"`     // executable path
+	Args       string `json:"args"`    // command arguments
+	Success    bool   `json:"success"` // success/failure
+	TTY        string `json:"tty,omitempty"`
+	Src        string `json:"src,omitempty"` // source IP/addr
+	Privileged bool   `json:"privileged"`    // euid==0 or sudo
+}
+
+// AuditSearchResponse is returned by the helper for TypeAuditSearch.
+type AuditSearchResponse struct {
+	Entries []AuditSearchEntry `json:"entries"`
+	Total   int                `json:"total"`
+}
+
+// ---------------------------------------------------------------------------
+// logins.list
+// ---------------------------------------------------------------------------
+
+// LoginsListRequest is the payload of TypeLoginsList.
+type LoginsListRequest struct {
+	User   string `json:"user,omitempty"`
+	Start  string `json:"start,omitempty"`
+	End    string `json:"end,omitempty"`
+	Limit  int    `json:"limit,omitempty"`
+	Offset int    `json:"offset,omitempty"`
+}
+
+// LoginEntry is a single login/logout record.
+type LoginEntry struct {
+	Time    string `json:"time"`
+	User    string `json:"user"`
+	TTY     string `json:"tty,omitempty"`
+	Host    string `json:"host,omitempty"`
+	Success bool   `json:"success"`
+	Type    string `json:"type"` // login|logout|failed|reboot
+}
+
+// LoginsListResponse is returned by the helper for TypeLoginsList.
+type LoginsListResponse struct {
+	Entries []LoginEntry `json:"entries"`
+	Total   int          `json:"total"`
+}
+
+// ---------------------------------------------------------------------------
+// sudo.list
+// ---------------------------------------------------------------------------
+
+// SudoListRequest is the payload of TypeSudoList.
+type SudoListRequest struct {
+	User   string `json:"user,omitempty"`
+	Start  string `json:"start,omitempty"`
+	End    string `json:"end,omitempty"`
+	Limit  int    `json:"limit,omitempty"`
+	Offset int    `json:"offset,omitempty"`
+}
+
+// SudoEntry is a single sudo usage record.
+type SudoEntry struct {
+	Time    string `json:"time"`
+	User    string `json:"user"`
+	TTY     string `json:"tty,omitempty"`
+	CWD     string `json:"cwd,omitempty"`
+	Command string `json:"command"`
+	Success bool   `json:"success"`
+}
+
+// SudoListResponse is returned by the helper for TypeSudoList.
+type SudoListResponse struct {
+	Entries []SudoEntry `json:"entries"`
+	Total   int         `json:"total"`
+}

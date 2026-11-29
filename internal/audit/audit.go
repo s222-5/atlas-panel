@@ -85,6 +85,16 @@ func (l *Logger) Log(entry LogEntry) (*models.AuditLog, error) {
 	return &record, nil
 }
 
+// GetAuditLogByID returns a single audit log entry by its ID.
+func (l *Logger) GetAuditLogByID(id string) (*models.AuditLog, error) {
+	return l.store.GetAuditLogByID(id)
+}
+
+// GetLastAuditLog returns the most recent audit log entry.
+func (l *Logger) GetLastAuditLog() (*models.AuditLog, error) {
+	return l.store.GetLastAuditLog()
+}
+
 // computeHash produces SHA256(prevHash|seq|timestamp|userID|username|rootMode|eventCode|sorted_params|target|status|ip).
 func computeHash(prevHash string, seq int64, ts time.Time,
 	userID, username string, rootMode bool,

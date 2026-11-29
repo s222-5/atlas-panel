@@ -5,7 +5,6 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"os"
 
 	"github.com/atlas-panel/atlas/internal/audit"
 	"github.com/atlas-panel/atlas/internal/models"
@@ -58,24 +57,13 @@ func (s *Server) handleTerminalWS(w http.ResponseWriter, r *http.Request) {
 	}
 	defer ws.Close()
 
-	// Spawn shell: root shell via sudo if isRoot is active, otherwise user shell
-	var cmdArgs []string
-	if isRoot {
-		if os.Getuid() == 0 {
-			cmdArgs = []string{"/bin/bash", "-l"}
-		} else {
-			cmdArgs = []string{"sudo", "-n", "-i"}
-		}
-	} else {
-		cmdArgs = []string{"/bin/bash", "-l"}
-	}
+	// Spawn shell: always a user shell. Interactive root shell via sudo is
+	// intentionally NOT supported — privileged operations go through the
+	// root helper over signed IPC (two-process model), not an interactive
+	// root TTY. isRoot is still audited but does not escalate the PTY.
+	cmdArgs := []string{"/bin/bash", "-l"}
 
 	ptySess, err := terminal.NewCommandSession(cmdArgs, nil, terminal.Winsize{Rows: 24, Cols: 80})
-	if err != nil && isRoot && len(cmdArgs) > 0 && cmdArgs[0] == "sudo" {
-		log.Printf("terminal: root sudo failed (%v), falling back to user shell", err)
-		cmdArgs = []string{"/bin/bash", "-l"}
-		ptySess, err = terminal.NewCommandSession(cmdArgs, nil, terminal.Winsize{Rows: 24, Cols: 80})
-	}
 	if err != nil {
 		log.Printf("terminal: pty spawn error: %v", err)
 		_ = ws.WriteMessage(terminal.OpcodeText, []byte("\r\n[Atlas Panel] Failed to spawn PTY: "+err.Error()+"\r\n"))

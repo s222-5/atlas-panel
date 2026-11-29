@@ -21,6 +21,11 @@ import (
 type rootStartRequest struct {
 	Password string `json:"password"`
 	TOTP     string `json:"totp,omitempty"`
+	Duration any    `json:"duration,omitempty"`
+}
+
+func canUseRootMode(role models.Role) bool {
+	return role == models.RoleSuperuser || role == models.RoleAdmin
 }
 
 // handleRootStart re-authenticates the current user and starts a time-bound
@@ -39,6 +44,10 @@ func (s *Server) handleRootStart(w http.ResponseWriter, r *http.Request) {
 	user, err := s.opts.Store.GetUserByID(sess.UserID)
 	if err != nil {
 		writeError(w, http.StatusUnauthorized, "unknown user")
+		return
+	}
+	if !canUseRootMode(user.Role) {
+		writeError(w, http.StatusForbidden, "admin or superuser required")
 		return
 	}
 
@@ -65,7 +74,19 @@ func (s *Server) handleRootStart(w http.ResponseWriter, r *http.Request) {
 	}
 	s.limiter.reset(key)
 
-	rs, err := s.opts.Root.Activate(user.ID, sess.ID, 0)
+	var dur time.Duration
+	switch v := req.Duration.(type) {
+	case float64:
+		if v > 0 {
+			dur = time.Duration(v) * time.Second
+		}
+	case string:
+		if s, err := strconv.Atoi(v); err == nil && s > 0 {
+			dur = time.Duration(s) * time.Second
+		}
+	}
+
+	rs, err := s.opts.Root.Activate(user.ID, sess.ID, dur)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not start root mode")
 		return

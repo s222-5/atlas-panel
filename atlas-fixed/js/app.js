@@ -1,0 +1,345 @@
+// Atlas Panel — Shell Controller
+// Vanilla ES modules + Design System. Coordinates modular views, shell navigation, and root mode.
+
+import { initTheme, getThemePreference, setThemePreference } from './core/theme.js';
+import { initResponsive } from './core/responsive.js';
+import { initI18n, t, format } from './core/i18n.js';
+import { api } from './core/api.js';
+import { setState, getState } from './core/state.js';
+import { registerView, navigate } from './core/router.js';
+import { onAuthSuccess } from './views/auth.js';
+
+// Initialize core systems
+initTheme();
+initResponsive();
+await initI18n();
+
+// Register modular views
+registerView('login', () => import('./views/auth.js'));
+registerView('setup', () => import('./views/auth.js'));
+registerView('dashboard', () => import('./views/dashboard.js'));
+registerView('services', () => import('./views/services.js'));
+registerView('activity', () => import('./views/activity.js'));
+registerView('files', () => import('./views/files.js'));
+registerView('terminal', () => import('./views/terminal.js'));
+registerView('accounts', () => import('./views/accounts.js'));
+
+// Auth success hook
+onAuthSuccess((me) => {
+  enterDashboard(me);
+});
+
+// --- Theme Toggle -----------------------------------------------------------
+document.getElementById('btn-theme')?.addEventListener('click', () => {
+  const current = getThemePreference();
+  const next = current === 'dark' ? 'light' : 'dark';
+  setThemePreference(next);
+});
+
+// --- Root Mode State & Timers -----------------------------------------------
+let rootActive = false;
+let rootSeconds = 0;
+let rootTimer = null;
+
+function pad(n) {
+  return n < 10 ? '0' + n : String(n);
+}
+
+function formatTime(totalSeconds) {
+  const m = Math.floor(totalSeconds / 60);
+  const s = totalSeconds % 60;
+  return `${pad(m)}:${pad(s)}`;
+}
+
+function updateRootDisplay() {
+  const app = document.getElementById('app');
+  const banner = document.getElementById('root-banner');
+  const bannerText = document.getElementById('root-seconds');
+  const tpRootBtn = document.getElementById('btn-root-toggle');
+  const tpRootPill = document.getElementById('tp-root-pill');
+  const sbMode = document.getElementById('sb-mode');
+
+  if (app) app.classList.toggle('root', rootActive);
+
+  if (rootActive) {
+    const formatted = formatTime(rootSeconds);
+    const m = Math.floor(rootSeconds / 60);
+    const s = rootSeconds % 60;
+
+    if (banner) banner.hidden = false;
+    if (bannerText) {
+      bannerText.textContent = format('root.banner', { m: pad(m), s: pad(s) }, `- ends in ${formatted}`);
+    }
+    if (tpRootBtn) tpRootBtn.hidden = true;
+    if (tpRootPill) {
+      tpRootPill.hidden = false;
+      tpRootPill.textContent = `ROOT ${formatted}`;
+    }
+    if (sbMode) {
+      sbMode.textContent = t('root.modeRoot', 'Root mode');
+      sbMode.className = 'rt';
+    }
+  } else {
+    if (banner) banner.hidden = true;
+    if (tpRootBtn) tpRootBtn.hidden = false;
+    if (tpRootPill) tpRootPill.hidden = true;
+    if (sbMode) {
+      sbMode.textContent = t('root.modeNormal', 'Normal mode');
+      sbMode.className = 'mu';
+    }
+  }
+
+  setState({
+    rootMode: {
+      active: rootActive,
+      secondsLeft: rootSeconds,
+    },
+  });
+}
+
+function setRootState(active, seconds) {
+  rootActive = !!active;
+  rootSeconds = Number(seconds) || 0;
+  updateRootDisplay();
+
+  if (rootTimer) {
+    clearInterval(rootTimer);
+    rootTimer = null;
+  }
+
+  if (rootActive) {
+    rootTimer = setInterval(() => {
+      rootSeconds = Math.max(0, rootSeconds - 1);
+      updateRootDisplay();
+      if (rootSeconds === 0) {
+        clearInterval(rootTimer);
+        rootTimer = null;
+        setRootState(false, 0);
+      }
+    }, 1000);
+  }
+}
+
+// Open Root Modal
+document.getElementById('btn-root-toggle')?.addEventListener('click', () => {
+  const errEl = document.getElementById('root-error');
+  if (errEl) errEl.hidden = true;
+  const dialog = document.getElementById('root-modal');
+  if (dialog) dialog.hidden = false;
+});
+
+document.getElementById('btn-root-cancel')?.addEventListener('click', () => {
+  const dialog = document.getElementById('root-modal');
+  if (dialog) dialog.hidden = true;
+});
+
+// Extend Root Mode
+document.getElementById('btn-root-extend')?.addEventListener('click', () => {
+  const errEl = document.getElementById('root-error');
+  if (errEl) errEl.hidden = true;
+  const dialog = document.getElementById('root-modal');
+  if (dialog) dialog.hidden = false;
+});
+
+// End Root Mode Now
+document.getElementById('btn-root-end')?.addEventListener('click', async () => {
+  try {
+    await api('/api/root/end', { method: 'POST' });
+    setRootState(false, 0);
+  } catch (err) {
+    console.error('Failed to end root mode', err);
+  }
+});
+
+// Root Form Submit
+document.getElementById('root-form')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const errEl = document.getElementById('root-error');
+  if (errEl) errEl.hidden = true;
+  try {
+    const formVals = {};
+    new FormData(e.target).forEach((v, k) => (formVals[k] = String(v)));
+    const data = await api('/api/root/start', {
+      method: 'POST',
+      body: JSON.stringify(formVals),
+    });
+    setRootState(true, data.root_seconds || 0);
+    e.target.reset();
+    document.getElementById('root-totp-row').hidden = true;
+    document.getElementById('root-modal').hidden = true;
+  } catch (err) {
+    if (err.status === 401) {
+      document.getElementById('root-totp-row').hidden = false;
+    }
+    if (errEl) {
+      errEl.textContent = err.message || t('root.failed', 'Root mode could not be started');
+      errEl.hidden = false;
+    }
+  }
+});
+
+// --- Global Undo Dialog -----------------------------------------------------
+let undoDialogAudit = '';
+let undoDialogCallback = null;
+
+window.atlasOpenUndoDialog = async function (auditId, openerBtn, onComplete) {
+  undoDialogAudit = auditId;
+  undoDialogCallback = onComplete;
+  const dialog = document.getElementById('undo-modal');
+  const conflictEl = document.getElementById('undo-conflict');
+  const strategyRow = document.getElementById('undo-strategy-row');
+  const strategySelect = document.getElementById('undo-strategy');
+  const descEl = document.getElementById('undo-desc');
+  const yesBtn = document.getElementById('undo-yes');
+
+  if (conflictEl) conflictEl.hidden = true;
+  if (strategyRow) strategyRow.hidden = true;
+  if (strategySelect) strategySelect.value = 'cancel';
+  if (yesBtn) yesBtn.disabled = true;
+  if (descEl) descEl.textContent = t('undo.loading', 'Loading preview…');
+  if (dialog) dialog.hidden = false;
+
+  try {
+    const p = await api('/api/undo/preview', {
+      method: 'POST',
+      body: JSON.stringify({ audit_log_id: auditId }),
+    });
+    const en = p.undo_entry || {};
+    if (descEl) {
+      descEl.textContent = format('undo.desc', {
+        type: en.type || '?',
+        path: en.original_path || en.new_path || '—',
+      }, `Undo ${en.type}: ${en.original_path || en.new_path || '—'}`);
+    }
+
+    if (p.root_required && !rootActive && conflictEl) {
+      conflictEl.hidden = false;
+      conflictEl.textContent = t('undo.rootRequired', 'A root session is required for this action.');
+    }
+    if (p.conflict && conflictEl && strategyRow) {
+      conflictEl.hidden = false;
+      conflictEl.textContent = format('undo.conflict', { m: p.conflict.message }, `Conflict: ${p.conflict.message}`);
+      strategyRow.hidden = false;
+    }
+    if (yesBtn) yesBtn.disabled = false;
+  } catch (err) {
+    if (dialog) dialog.hidden = true;
+    alert(err.message);
+  }
+};
+
+document.getElementById('undo-no')?.addEventListener('click', () => {
+  const dialog = document.getElementById('undo-modal');
+  if (dialog) dialog.hidden = true;
+});
+
+document.getElementById('undo-yes')?.addEventListener('click', async (e) => {
+  const btn = e.target;
+  btn.disabled = true;
+  const strategy = document.getElementById('undo-strategy')?.value || 'cancel';
+  try {
+    await api('/api/undo', {
+      method: 'POST',
+      body: JSON.stringify({
+        audit_log_id: undoDialogAudit,
+        cascade: strategy === 'cascade',
+        force: strategy === 'force',
+      }),
+    });
+    document.getElementById('undo-modal').hidden = true;
+    if (undoDialogCallback) undoDialogCallback();
+  } catch (err) {
+    document.getElementById('undo-modal').hidden = true;
+    alert(err.message);
+  }
+  btn.disabled = false;
+});
+
+// --- Shell Navigation -------------------------------------------------------
+document.querySelectorAll('[data-view]').forEach((btn) => {
+  btn.addEventListener('click', (e) => {
+    const target = e.currentTarget;
+    const viewName = target.dataset.view;
+    if (viewName) navigate(viewName);
+  });
+});
+
+// --- Session & Dashboard Entrance -------------------------------------------
+async function enterDashboard(me) {
+  setState({ user: me });
+
+  const sbUser = document.getElementById('sb-user');
+  const sbRole = document.getElementById('sb-role');
+  if (sbUser) sbUser.textContent = me.username;
+  if (sbRole) sbRole.textContent = me.role;
+
+  // Show navigation and actions for signed-in sessions
+  document.getElementById('sidebar').hidden = false;
+  document.getElementById('btn-logout').hidden = false;
+  document.getElementById('btn-root-toggle').hidden = false;
+
+  // Show accounts tab if superuser
+  if (me.role === 'superuser') {
+    const accNav = document.getElementById('nav-accounts');
+    if (accNav) accNav.hidden = false;
+  }
+
+  setRootState(me.root_active, me.root_seconds || 0);
+  await navigate('dashboard');
+}
+
+// --- Logout -----------------------------------------------------------------
+document.getElementById('btn-logout')?.addEventListener('click', async () => {
+  try {
+    await api('/api/logout', { method: 'POST' });
+  } catch {
+    /* session may already be gone */
+  }
+  setRootState(false, 0);
+  setState({ user: null });
+  document.getElementById('sidebar').hidden = true;
+  document.getElementById('btn-logout').hidden = true;
+  document.getElementById('btn-root-toggle').hidden = true;
+  await navigate('login');
+});
+
+// --- Session expiry: resync with the server instead of showing stale state ---
+let resyncing = false;
+window.addEventListener('atlas:session-expired', async () => {
+  if (resyncing) return;
+  resyncing = true;
+  try {
+    const me = await api('/api/me');
+    // Still signed in: only root mode ran out, so drop the root banner.
+    setRootState(me.root_active, me.root_seconds || 0);
+  } catch {
+    // Login session is gone: go back to the sign-in screen.
+    setRootState(false, 0);
+    setState({ user: null });
+    document.getElementById('sidebar').hidden = true;
+    document.getElementById('btn-logout').hidden = true;
+    document.getElementById('btn-root-toggle').hidden = true;
+    await navigate('login');
+  } finally {
+    resyncing = false;
+  }
+});
+
+// --- Bootstrap --------------------------------------------------------------
+async function boot() {
+  try {
+    const me = await api('/api/me');
+    await enterDashboard(me);
+    return;
+  } catch {
+    /* not signed in */
+  }
+  try {
+    const status = await api('/api/setup/status');
+    await navigate(status.needed ? 'setup' : 'login', { isSetup: status.needed });
+  } catch {
+    await navigate('login');
+  }
+}
+
+await boot();

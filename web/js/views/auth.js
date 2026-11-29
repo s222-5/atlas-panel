@@ -1,4 +1,4 @@
-// Auth View (Login and First-time Setup)
+// Auth View (Login and First-time Setup) — split layout & 2FA support
 import { api } from '../core/api.js';
 import { t } from '../core/i18n.js';
 import { getState } from '../core/state.js';
@@ -17,29 +17,46 @@ function formValues(form) {
 
 export async function mount(container, params = {}) {
   const isSetup = params.isSetup || getState().activeView === 'setup';
+  const hostname = window.location.hostname || 'srv-eu-01';
 
   if (isSetup) {
     container.innerHTML = `
-      <section class="cd" style="max-width: 440px; margin: 40px auto;">
-        <h2 style="font-size: 18px; margin-bottom: 8px;">${t('setup.title', 'First-time setup')}</h2>
-        <p class="hint">${t('setup.hint', 'Enter setup token and create superuser credentials.')}</p>
-        <form id="setup-form">
-          <label>
-            <span>${t('setup.token', 'Setup token')}</span>
-            <input name="token" required autocomplete="off" spellcheck="false">
-          </label>
-          <label>
-            <span>${t('setup.username', 'Username')}</span>
-            <input name="username" required minlength="3" autocomplete="username">
-          </label>
-          <label>
-            <span>${t('setup.password', 'Password')}</span>
-            <input name="password" type="password" required minlength="12" autocomplete="new-password">
-          </label>
-          <button type="submit" class="bt p">${t('setup.submit', 'Create superuser')}</button>
-        </form>
-        <p class="error" id="setup-error" hidden></p>
-      </section>
+      <div style="min-height: calc(100vh - 120px); display: flex; flex-wrap: wrap; align-items: stretch; margin: -28px -32px;">
+        <div style="flex: 1 1 380px; min-width: 0; padding: 48px 40px; display: flex; flex-direction: column; justify-content: space-between; background: var(--sb); border-right: 1px solid var(--bd);">
+          <div class="brand" style="padding: 0;">
+            <span class="mark" aria-hidden="true">A</span>
+            <span style="font-weight: 600; font-size: 18px;">Atlas</span>
+          </div>
+          <div style="margin: 32px 0;">
+            <h2 style="font-size: 36px; line-height: 1.15; font-weight: 600; letter-spacing: -.02em;">${t('setup.title', 'First-time setup')}</h2>
+            <p class="mu" style="margin-top: 14px; font-size: 15px;">${t('setup.hint', 'Enter setup token and create superuser credentials.')}</p>
+          </div>
+          <div class="mono mu" style="font-size: 12px;">${hostname} · setup</div>
+        </div>
+
+        <div style="flex: 1 1 400px; min-width: 0; display: flex; align-items: center; justify-content: center; padding: 32px;">
+          <form id="setup-form" style="width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 16px;">
+            <div>
+              <h1 style="font-size: 22px; font-weight: 600;">${t('setup.title', 'First-time setup')}</h1>
+              <p class="mu" style="margin-top: 4px; font-size: 13px;">${t('setup.hint', 'Enter the token printed in server log.')}</p>
+            </div>
+            <div class="field">
+              <label for="st-token">${t('setup.token', 'Setup token')}</label>
+              <input id="st-token" name="token" class="in mono" required autocomplete="off" spellcheck="false" style="height: 44px;">
+            </div>
+            <div class="field">
+              <label for="st-user">${t('setup.username', 'Username')}</label>
+              <input id="st-user" name="username" class="in" required minlength="3" autocomplete="username" style="height: 44px;">
+            </div>
+            <div class="field">
+              <label for="st-pass">${t('setup.password', 'Password')}</label>
+              <input id="st-pass" name="password" class="in" type="password" required minlength="12" autocomplete="new-password" style="height: 44px;">
+            </div>
+            <p class="error" id="setup-error" hidden></p>
+            <button type="submit" class="bt p" style="height: 44px; margin-top: 4px;">${t('setup.submit', 'Create superuser')}</button>
+          </form>
+        </div>
+      </div>
     `;
 
     const form = container.querySelector('#setup-form');
@@ -63,25 +80,43 @@ export async function mount(container, params = {}) {
     });
   } else {
     container.innerHTML = `
-      <section class="cd" style="max-width: 400px; margin: 40px auto;">
-        <h2 style="font-size: 18px; margin-bottom: 12px;">${t('login.title', 'Sign in')}</h2>
-        <form id="login-form">
-          <label>
-            <span>${t('login.username', 'Username')}</span>
-            <input name="username" required autocomplete="username">
-          </label>
-          <label>
-            <span>${t('login.password', 'Password')}</span>
-            <input name="password" type="password" required autocomplete="current-password">
-          </label>
-          <label id="totp-row" hidden>
-            <span>${t('login.totp', '2FA code')}</span>
-            <input name="totp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}">
-          </label>
-          <button type="submit" class="bt p">${t('login.submit', 'Sign in')}</button>
-        </form>
-        <p class="error" id="login-error" hidden></p>
-      </section>
+      <div style="min-height: calc(100vh - 120px); display: flex; flex-wrap: wrap; align-items: stretch; margin: -28px -32px;">
+        <div style="flex: 1 1 380px; min-width: 0; padding: 48px 40px; display: flex; flex-direction: column; justify-content: space-between; background: var(--sb); border-right: 1px solid var(--bd);">
+          <div class="brand" style="padding: 0;">
+            <span class="mark" aria-hidden="true">A</span>
+            <span style="font-weight: 600; font-size: 18px;">Atlas</span>
+          </div>
+          <div style="margin: 32px 0;">
+            <h2 style="font-size: 38px; line-height: 1.15; font-weight: 600; letter-spacing: -.02em;">Run your server from one calm place.</h2>
+            <p class="mu" style="margin-top: 14px; font-size: 15px; max-width: 400px;">Files, services, terminal and an audit trail you can undo, behind two-factor sign-in.</p>
+          </div>
+          <div class="mono mu" style="font-size: 12px;">${hostname} · panel</div>
+        </div>
+
+        <div style="flex: 1 1 400px; min-width: 0; display: flex; align-items: center; justify-content: center; padding: 32px;">
+          <form id="login-form" style="width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 16px;">
+            <div>
+              <h1 style="font-size: 24px; font-weight: 600;">${t('login.title', 'Sign in')}</h1>
+              <p class="mu" style="margin-top: 4px; font-size: 13px;">Use your Atlas account.</p>
+            </div>
+            <div class="field">
+              <label for="li-user">${t('login.username', 'Username')}</label>
+              <input id="li-user" name="username" class="in" required autocomplete="username" style="height: 44px;">
+            </div>
+            <div class="field">
+              <label for="li-pass">${t('login.password', 'Password')}</label>
+              <input id="li-pass" name="password" class="in" type="password" required autocomplete="current-password" style="height: 44px;">
+            </div>
+            <div class="field" id="totp-row" hidden>
+              <label for="li-totp">${t('login.totp', 'Authentication code')}</label>
+              <input id="li-totp" name="totp" class="in mono" inputmode="numeric" autocomplete="one-time-code" placeholder="6 digits" pattern="[0-9]{6}" style="height: 44px; letter-spacing: .2em;">
+              <span class="mu" style="font-size: 12px;">Shown only if your account uses two-factor.</span>
+            </div>
+            <p class="error" id="login-error" hidden></p>
+            <button type="submit" class="bt p" style="height: 44px; margin-top: 4px;">${t('login.submit', 'Sign in')}</button>
+          </form>
+        </div>
+      </div>
     `;
 
     const form = container.querySelector('#login-form');
@@ -101,7 +136,7 @@ export async function mount(container, params = {}) {
           authSuccessCallback({ ...me, root_active: false });
         }
       } catch (err) {
-        if (err.status === 401 && err.message === 'invalid credentials') {
+        if (err.status === 401) {
           totpRow.hidden = false;
         }
         errEl.textContent = err.message;

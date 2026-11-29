@@ -35,6 +35,7 @@ import (
 	"github.com/atlas-panel/atlas/internal/rootmode"
 	"github.com/atlas-panel/atlas/internal/server"
 	"github.com/atlas-panel/atlas/internal/services"
+	"github.com/atlas-panel/atlas/internal/system"
 	"github.com/atlas-panel/atlas/internal/transfer"
 	"github.com/atlas-panel/atlas/internal/undo"
 	"github.com/atlas-panel/atlas/web"
@@ -241,6 +242,9 @@ func runHelper() {
 
 	// Service management (design doc §8.4): typed systemctl operations only.
 	services.Register(srv, services.NewManager(nil))
+
+	// System event reading (Stage 1): auditd, logins, sudo via typed IPC.
+	system.RegisterHandlers(srv)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

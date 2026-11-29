@@ -28,7 +28,7 @@ Dil: Türkçe
 ### 2.1 Başlatma Akışı (`cmd/atlas-panel/main.go`)
 1. `config.Load()` — YAML + `ATLAS_*` env değişkenlerinden konfigürasyon
 2. `db.AcquireDataDirLock()` — `data/panel.lock` exclusive flock (ikinci panel/rescue çakışmasını engeller)
-3. `db.Init()` — SQLite başlatma (JSON→SQLite göçü henüz beklemede)
+3. `db.Init()` — SQLite başlatma (JSON→SQLite tek seferlik göç `migrateIfNeeded()` ile etkin)
 4. `ipc.LoadOrCreateKey()` — `data/ipc.key` oluşturma (panel yazar, helper sadece okur)
 5. HTTPS sunucusu self-signed TLS ile başlar
 6. İlk kurulum yapılmamışsa tek kullanımlık token stdout'a yazılır
@@ -140,13 +140,15 @@ Tasarım belgesi (`DESIGN-SYSTEM.md`) her ekran için **tam light ve tam dark te
 | B3 | `loginLimiter` yalnızca bellekte | Panel yeniden başlatıldığında kilit sıfırlanır |
 | B4 | Self-signed TLS varsayılan | Üretimde doğru sertifika zorunlu |
 | B5 | Tek superuser modeli | UI üzerinden ikinci yetkili yok; kurtarma yalnızca CLI |
+| **K1** | **sudoers NOPASSWD: ALL iki sürecli modeli geçersiz kılar** | `scripts/install.sh` satır 58: `"$RUN_USER ALL=(ALL) NOPASSWD: ALL"`. Panel süreci (zayıf yetkili) doğrudan root olabiliyor; iki süreçli ayrıcalık modeli bu şekilde zayıflar. |
+| **K2** | **Terminal root modunda şifresiz root kabuğu** | `internal/server/terminal.go`: root modu aktifse `sudo -n -i` çalıştırılır; K1 ile birleştiğinde root modu penceresi boyunca tam root erişimi olur. |
 
 ### C. Mimari ve İş Akışı Eksiklikleri
 
 | # | Sorun | Detay |
 |---|-------|-------|
-| C1 | Undo deposu JSON dosyasında | SQLite geçişi (Step 3) ağ nedeniyle beklemede |
-| C2 | JSON → SQLite göçü yapılmamış | `internal/db/migrate.go` var ama henüz etkin değil |
+| C1 | Undo deposu karışık (SQLite + dosya) | Undo girişleri SQLite'da (`undo_entries`), ancak yedek içerik blob'ları `data/undo/objects/` altında dosya olarak duruyor; tam SQLite entegrasyonu bekleniyor. |
+| C2 | JSON → SQLite göçü etkin | `migrateIfNeeded()` `db.Init` içinde çağrılıyor; göç tek seferlik, idempotent, audit zinciri seq/prev_hash/hash korundu. |
 | C3 | Audit bütünlük doğrulama endpoint'i yok | `audit.VerifyRange` var ama HTTP üzerinden yok |
 | C4 | Veritabanı yedekleme/geri yükleme endpoint'i yok | Tasarım'da önerilmiş ama implementasyon yok |
 | C5 | PWA, Docker, bildirim yok | Yol haritasında düşük öncelikli, yapılmamış |
@@ -161,6 +163,7 @@ Tasarım belgesi (`DESIGN-SYSTEM.md`) her ekran için **tam light ve tam dark te
 | D3 | Root süresi UI'da anlık güncellenmiyor | Sadece `/api/me` yanıtıyla güncellenir; süresi dolarsa UI bilmiyor |
 | D4 | `handleFileCopy` loop'da hata sessize atlar | Tek dosya hata verirse kalanları atar ama bildirmez |
 | D5 | `handleFileDelete` dizin durumunda `undoRef` kalmaz | Boş dizin silinirse geri alınamaz ama bunu kullanıcıya açık belirtmez |
+| D6 | filemanager roots boşsa `/`'a düşer | `internal/filemanager/filemanager.go`: `New()` boş roots listesini `"/"` ile doldurur; panel işletim sistemi izinleriyle sınırlı ama tam dosya sistemi erişimi açısından risklidir. |
 
 ### E. Dokümantasyon ve Dağıtım
 
@@ -170,6 +173,20 @@ Tasarım belgesi (`DESIGN-SYSTEM.md`) her ekran için **tam light ve tam dark te
 | E2 | `start.txt` eski deployment talimatı | `scp` tabanlı manual; `install.sh` ile çakışabilir |
 | E3 | Go 1.26+ gerekli | Çok yeni sürüm; bazı ortamlarda mevcut olmayabilir |
 | E4 | Docker imajı yok | Dağıtım daha zor |
+| E5 | Terminal PTY Linux'ta da başarısız olabilir | `ioctl TIOCSPTLCK: bad address` hatası; PTY çalışması için `/dev/pts` (devpts) monte edilmiş olmalı ve panel kullanıcısının `/dev/ptmx`'e erişim izni olmalıdır (ör: container/sandbox içinde çalışıyorsa PTY cihazlarına erişim kısıtlı olabilir). macOS PTY kodu (`internal/terminal/pty_darwin.go`) da devre dışı bırakılmalı veya kaldırılmalı. |
+
+---
+
+## 5.F. Tasarım / Plana Uyumsuzluklar (Plan'dan Sapmalar)
+
+| # | Sorun | Detay |
+|---|-------|-------|
+| F1 | README/CLAUDE "Step 3 SQLite+argon2id bekliyor" ifadesi outdated | Kodda `modernc.org/sqlite` ve `golang.org/x/crypto` zaten mevcut; SQLite veritabanı ve argon2id hash implement edilmiş. |
+| F2 | WebPLAN.md hedef yapısı gerçek yapıyla örtüşmüyor | Plan: `core/` + `views/<feature>/wide.js` + `compact.js`; Gerçek: `js/core/` + `js/views/` (tek dosya her view). |
+| F3 | `views.html` planlandı ama yok | WebPLAN.md'de `views.html` kabuk dosyası belirtilmiş, gerçekte `index.html` kullanılıyor. |
+| F4 | `core/socket.js` planında ama yok | WebSocket placeholder planlanmış ama gerçek dosya yok. |
+| F5 | Tasarım belgesi onay bekliyor | `Server Panel – Proje Tasarım Belgesi (1).md` satır 3: "Kodlama onayı bekleniyor". |
+| F6 | `schema.go` ile `docs/sqlite-schema.sql` elle senkronize | İki kopyası aynı olmalı ama otomatik drift kontrolü yok. |
 
 ---
 
@@ -190,10 +207,47 @@ Tasarım belgesi (`DESIGN-SYSTEM.md`) her ekran için **tam light ve tam dark te
 
 | Öncelik | Öneri |
 |---------|-------|
+| **Kritik** | `sudoers NOPASSWD: ALL` kaldırıldı (`scripts/install.sh`) — iki süreçli ayrıcalık modeli korunuyor |
+| **Kritik** | Terminal root modunda `sudo -n -i` kaldırıldı (`internal/server/terminal.go`) — her zaman user shell açılıyor |
 | **Kritik** | Dosya yöneticisi ve terminal backend'lerini web arayüzüne bağlayın (placeholder kaldırılmalı) |
-| **Önemli** | Undo deposu JSON'dan SQLite'ye göçünü tamamlayın (Step 3) |
 | **Önemli** | API-geniş rate limiting ekleyin (sadece login dışındaki uçlarda da) |
+| **Önemli** | CSP `connect-src` kısıtlandı: `'self'` (`internal/server/middleware.go`) |
+| **Önemli** | `handleFileCopy` loop hatası sessize atlamıyor, artık loglanıyor ve `undoRef` temizleniyor (`internal/server/files_mutate.go`) |
+| **Önemli** | filemanager roots boşsa `"/"`'a düşmez, hata döner (`internal/filemanager/filemanager.go`) |
 | **Orta** | Audit zinciri bütünlük doğrulama endpoint'i ekleyin (`GET /api/audit/verify`) |
 | **Orta** | WebSocket terminal auth için query token yerine cookie/header kullanılmalı |
 | **Düşük** | `WebPLAN.md`, tasarım belgesi ve `AGENTS.md`'deki tutarsızlıkları düzeltin |
 | **Düşük** | Docker imajı ve PWA desteği ekleyin |
+
+---
+
+## 8. Son Geliştirmeler ve Tamamlanan Aşamalar (Güncel Durum)
+
+1. **Aydınlık Mod (Light Mode) Entegrasyonu:**
+   - WCAG 2.1 AA uyumlu renk değişkenleri eklendi (`--bg`, `--tx`, `--sb`, `--sf`, vb.).
+   - xterm.js ve CodeMirror 6 dinamik tema dinleyicileri bağlandı.
+   - Sayfa yüklenişindeki beyaz/karanlık parlamayı (FOWT) engelleyen anti-flash betiği eklendi.
+
+2. **Kullanıcı Profili ve Oturum Yönetimi:**
+   - `web/js/views/profile.js` oluşturuldu.
+   - Parola değiştirme (`POST /api/me/password`), Argon2id hashleme.
+   - TOTP kurulumu, etkinleştirme ve devre dışı bırakma uç noktaları (`/api/me/totp/*`).
+   - Cihaz ve aktif oturum yönetimi (`/api/sessions`, `/api/sessions/revoke`, `/api/sessions/revoke_others`).
+
+3. **HTTP Range Medya Akışı:**
+   - `GET /api/files/stream` ile `206 Partial Content` ve `Accept-Ranges: bytes` desteği eklendi; video ve ses dosyalarında scrubbing/seeking desteklendi.
+
+4. **Sistem Olayları İzleme (Stage 1):**
+   - `internal/system` paketi ve IPC tipleri (`audit.search`, `logins.list`, `sudo.list`) helper'a bağlandı.
+   - `GET /api/system-events` endpoint'i sunucu yönlendiricisine eklendi, operatör ve üstü roller yetkilendirildi.
+   - Activity görünümünde (web arayüzü) "System events" sekmesi aktifleştirildi.
+
+5. **Geri Alma Talepleri ve Süper Kullanıcı Onay Mekanizması (Stage 3):**
+   - SQLite `undo_requests` tablosu ve Store CRUD metotları tamamlandı.
+   - `POST /api/undo/request` (operatör geri alma talebi açar),
+   - `GET /api/undo/requests` (talepleri listeleme),
+   - `POST /api/undo/cancel` (operatörün kendi talebini iptal etmesi),
+   - `POST /api/undo/approve` (süper kullanıcının root moduyla talebi onaylayıp geri almayı uygulaması),
+   - `POST /api/undo/reject` (süper kullanıcının gerekçe belirterek talebi reddetmesi),
+   - `GET /api/audit/chain-export` (dış doğrulama için denetim zinciri hash dışa aktarma)
+   uç noktaları başarıyla bağlandı ve birim testlerle doğrulandı.

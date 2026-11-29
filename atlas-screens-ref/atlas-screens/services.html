@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atlas Services</title>
+<link rel="stylesheet" href="atlas.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap">
+<style>body{margin:0}</style>
+<style>[hidden]{display:none!important}body{margin:0}</style>
+</head>
+<body>
+<div class="shell">
+<aside class="sb">
+<div class="brand"><span class="mark" aria-hidden="true">A</span><div><div style="font-weight:600;font-size:16px">Atlas</div><div class="mono mu" style="font-size:12px">srv-eu-01</div></div></div>
+<div class="lbl" style="padding:20px 12px 8px">Workspace</div>
+<a class="nv" href="dashboard.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"></rect><rect x="14" y="3" width="7" height="5" rx="1.5"></rect><rect x="14" y="12" width="7" height="9" rx="1.5"></rect><rect x="3" y="16" width="7" height="5" rx="1.5"></rect></svg>Dashboard</a>
+<a class="nv" href="files.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>Files</a>
+<a class="nv" href="terminal.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l6 6-6 6M13 18h7"></path></svg>Terminal</a>
+<a class="nv on" href="services.html" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1.5"></rect><rect x="3" y="14" width="18" height="6" rx="1.5"></rect><path d="M7 7h.01M7 17h.01"></path></svg>Services</a>
+<a class="nv" href="audit-log.html"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>Audit log</a>
+<div class="lbl" style="padding:20px 12px 8px">Admin</div>
+<a class="nv" href="accounts.html"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"></circle><path d="M2.5 20c.5-3.5 3-5.5 6.5-5.5s6 2 6.5 5.5M17 11a3 3 0 0 0 0-6M21.5 19c-.3-2.3-1.6-3.8-3.5-4.5"></path></svg>Accounts</a>
+<a class="nv" href="profile.html"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6"></path></svg>Profile</a>
+<div style="flex:1"></div>
+<div class="usr"><span class="av">AD</span><div><div style="font-weight:600">admin</div><div class="mu" style="font-size:12px">Superuser</div></div><span class="tag" style="margin-left:auto">Normal</span></div>
+</aside>
+<div class="main">
+<header class="tp">
+<h1 style="font-size:20px;font-weight:600">Services</h1>
+<div style="flex:1"></div>
+<button class="bt g"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"></path></svg>Refresh</button>
+<button class="bt ic g" aria-label="Toggle theme"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path></svg></button>
+<a class="bt r" href="root-mode.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>Enter root mode</a>
+<a class="bt g" href="login.html">Sign out</a>
+</header>
+<div class="ct">
+<div style="display:flex;align-items:center;gap:14px;padding:14px 20px;border:1px solid rgba(255,155,61,.4);border-radius:12px;background:rgba(255,155,61,.08);flex-wrap:wrap">
+<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#ff9b3d" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>
+<span style="flex:1;min-width:240px">Service actions need root mode. Enter root mode to start, stop, restart, enable or disable a service.</span>
+<a class="bt r sm" href="root-mode.html">Enter root mode</a>
+</div>
+<div class="cd flush">
+<div class="row"><span class="tag ok" style="width:88px"><span class="dot"></span>Running</span><div style="flex:1;min-width:200px"><div class="mono" style="font-weight:500">nginx.service</div><div class="mu" style="font-size:13px">Web server and reverse proxy · enabled</div></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="bt sm" disabled="">Start</button><button class="bt sm" disabled="">Stop</button><button class="bt sm" disabled="">Restart</button><button class="bt sm g" disabled="">Enable</button><button class="bt sm g" disabled="">Disable</button></div></div>
+<div class="row"><span class="tag ok" style="width:88px"><span class="dot"></span>Running</span><div style="flex:1;min-width:200px"><div class="mono" style="font-weight:500">postgresql.service</div><div class="mu" style="font-size:13px">Database server · enabled</div></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="bt sm" disabled="">Start</button><button class="bt sm" disabled="">Stop</button><button class="bt sm" disabled="">Restart</button><button class="bt sm g" disabled="">Enable</button><button class="bt sm g" disabled="">Disable</button></div></div>
+<div class="row"><span class="tag ok" style="width:88px"><span class="dot"></span>Running</span><div style="flex:1;min-width:200px"><div class="mono" style="font-weight:500">redis-server.service</div><div class="mu" style="font-size:13px">In-memory cache · enabled</div></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="bt sm" disabled="">Start</button><button class="bt sm" disabled="">Stop</button><button class="bt sm" disabled="">Restart</button><button class="bt sm g" disabled="">Enable</button><button class="bt sm g" disabled="">Disable</button></div></div>
+<div class="row"><span class="tag ok" style="width:88px"><span class="dot"></span>Running</span><div style="flex:1;min-width:200px"><div class="mono" style="font-weight:500">ssh.service</div><div class="mu" style="font-size:13px">OpenSSH daemon · enabled</div></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="bt sm" disabled="">Start</button><button class="bt sm" disabled="">Stop</button><button class="bt sm" disabled="">Restart</button><button class="bt sm g" disabled="">Enable</button><button class="bt sm g" disabled="">Disable</button></div></div>
+<div class="row"><span class="tag er" style="width:88px"><span class="dot"></span>Stopped</span><div style="flex:1;min-width:200px"><div class="mono" style="font-weight:500">fail2ban.service</div><div class="mu" style="font-size:13px">Intrusion prevention · disabled</div></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="bt sm" disabled="">Start</button><button class="bt sm" disabled="">Stop</button><button class="bt sm" disabled="">Restart</button><button class="bt sm g" disabled="">Enable</button><button class="bt sm g" disabled="">Disable</button></div></div>
+</div>
+<div class="toast"><span class="tag ok">Done</span><span style="flex:1">Restarted <span class="mono">nginx.service</span> · 2 min ago</span><button class="bt sm">Undo</button></div>
+</div>
+</div>
+</div>
+</body>
+</html>

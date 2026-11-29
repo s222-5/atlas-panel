@@ -1,5 +1,6 @@
-// Terminal View — interactive PTY session via WebSocket (design doc §8.5).
 import { t } from '../core/i18n.js';
+import { getState } from '../core/state.js';
+import { isLightTheme, onThemeChange } from '../core/theme.js';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
@@ -9,51 +10,105 @@ let fit = null;
 let observer = null;
 let ws = null;
 let reconnectTimer = null;
+let unsubscribeTheme = null;
+
+function getTerminalTheme(isLight) {
+  return isLight ? {
+    background: '#fbfcfd',
+    foreground: '#1b2430',
+    cursor: '#1f6feb',
+    selectionBackground: 'rgba(31, 111, 235, 0.2)',
+    black: '#1b2430',
+    green: '#0f7a54',
+    yellow: '#b45309',
+    blue: '#1f6feb',
+    red: '#c9313d',
+    white: '#6a7888',
+    brightBlack: '#566274',
+    brightGreen: '#0f7a54',
+    brightYellow: '#b45309',
+    brightBlue: '#1f6feb',
+    brightRed: '#c9313d',
+    brightWhite: '#17202b',
+  } : {
+    background: '#0a0e14',
+    foreground: '#d7dde8',
+    cursor: '#5fd39b',
+    selectionBackground: 'rgba(47, 129, 247, 0.3)',
+    black: '#0a0e14',
+    green: '#3fb950',
+    yellow: '#d29922',
+    blue: '#2f81f7',
+    red: '#f85149',
+    white: '#c9d1d9',
+    brightBlack: '#566274',
+    brightGreen: '#5fd39b',
+    brightYellow: '#ff9b3d',
+    brightBlue: '#5b9cff',
+    brightRed: '#f0616d',
+    brightWhite: '#e7ecf3',
+  };
+}
+
+function applyTerminalTheme(isLight) {
+  if (!term) return;
+  term.options.theme = getTerminalTheme(isLight);
+}
 
 export async function mount(container) {
+  const username = getState().user?.username || 'admin';
+  const hostname = window.location.hostname || 'srv-eu-01';
+
   container.innerHTML = `
-    <div class="cd">
-      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-        <div style="display: flex; align-items: center; gap: 10px;">
-          <h2 style="font-size: 18px; margin: 0;">${t('nav.terminal', 'Terminal')}</h2>
-          <span id="term-status" class="badge bdg-norm" style="font-size: 11px;">○ ${t('terminal.disconnected', 'Disconnected')}</span>
+    <div style="display: flex; flex-direction: column; gap: 16px; height: 100%; min-height: 0; flex: 1;">
+      <!-- Terminal Window Card -->
+      <div style="flex: 1; min-height: 520px; background: var(--tmb); border: 1px solid var(--bd); border-radius: 12px; display: flex; flex-direction: column; overflow: hidden;">
+        <!-- Window title bar -->
+        <div style="display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid var(--bd); background: var(--sb);">
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <span class="mono mu" style="font-size: 12px;">${username}@${hostname}: ~</span>
+            <span id="term-status" class="tag"><span class="dot"></span>${t('terminal.disconnected', 'Disconnected')}</span>
+          </div>
+          <div style="display: flex; gap: 6px;">
+            <button type="button" id="term-btn-reconnect" class="bt sm g">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"></path></svg>
+              ${t('terminal.reconnect', 'Reconnect')}
+            </button>
+            <button type="button" id="term-btn-clear" class="bt sm g">${t('terminal.clear', 'Clear')}</button>
+          </div>
         </div>
-        <div class="toolbar" style="margin: 0;">
-          <button type="button" id="term-btn-reconnect" class="bt btn-sm">${t('terminal.reconnect', 'Reconnect')}</button>
-          <button type="button" id="term-btn-clear" class="bt btn-sm">${t('terminal.clear', 'Clear')}</button>
-        </div>
+
+        <!-- Terminal Host -->
+        <div id="term-host" style="flex: 1; min-height: 440px; padding: 8px 12px; overflow: hidden;"></div>
       </div>
-      <p class="hint">${t('terminal.hint', 'Interactive shell terminal. Every session start/end is audited.')}</p>
 
-      <!-- Terminal Host Element -->
-      <div id="term-host" class="mo" style="background: var(--tmb); color: var(--tmt); border: 1px solid var(--bd); border-radius: 8px; padding: 8px; min-height: 380px; margin-top: 10px;"></div>
-
-      <!-- Quick keys toolbar (useful for tablet/mobile: §8.5) -->
-      <div id="term-quick-keys" style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px;">
-        <button type="button" class="bt btn-sm key-btn" data-key="\x1b">Esc</button>
-        <button type="button" class="bt btn-sm key-btn" data-key="\t">Tab</button>
-        <button type="button" class="bt btn-sm key-btn" data-key="\x03">Ctrl+C</button>
-        <button type="button" class="bt btn-sm key-btn" data-key="\x04">Ctrl+D</button>
-        <button type="button" class="bt btn-sm key-btn" data-key="\x1b[A">↑</button>
-        <button type="button" class="bt btn-sm key-btn" data-key="\x1b[B">↓</button>
+      <!-- Quick Keys Toolbar -->
+      <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+        <span class="lbl" style="margin-right: 4px;">Quick keys</span>
+        <button type="button" class="bt sm mono key-btn" data-key="">Esc</button>
+        <button type="button" class="bt sm mono key-btn" data-key="	">Tab</button>
+        <button type="button" class="bt sm mono key-btn" data-key="">Ctrl+C</button>
+        <button type="button" class="bt sm mono key-btn" data-key="">Ctrl+D</button>
+        <button type="button" class="bt sm mono key-btn" data-key="[A" aria-label="Arrow up">↑</button>
+        <button type="button" class="bt sm mono key-btn" data-key="[B" aria-label="Arrow down">↓</button>
       </div>
     </div>
   `;
 
   const host = container.querySelector('#term-host');
-  const cs = getComputedStyle(host);
+  const cs = getComputedStyle(document.documentElement);
   const pick = (name, fallback) => cs.getPropertyValue(name).trim() || fallback;
 
   term = new Terminal({
     convertEol: true,
     cursorBlink: true,
     fontSize: 13,
-    fontFamily: 'ui-monospace, Menlo, Consolas, monospace',
-    theme: {
-      background: pick('--tmb', '#0a0e14'),
-      foreground: pick('--tmt', '#d7dde8'),
-      cursor: pick('--tmg', '#5fd39b'),
-    },
+    fontFamily: '"IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace',
+    theme: getTerminalTheme(isLightTheme()),
+  });
+
+  unsubscribeTheme = onThemeChange((isLight) => {
+    applyTerminalTheme(isLight);
   });
 
   fit = new FitAddon();
@@ -63,28 +118,22 @@ export async function mount(container) {
 
   try {
     fit.fit();
-  } catch {
-    /* transient size */
-  }
+  } catch {}
 
   observer = new ResizeObserver(() => {
     try {
       fit.fit();
       sendResize();
-    } catch {
-      /* ignore */
-    }
+    } catch {}
   });
   observer.observe(host);
 
-  // Send terminal typing to websocket
   term.onData((data) => {
     if (ws && ws.readyState === WebSocket.OPEN) {
       ws.send(data);
     }
   });
 
-  // Action buttons
   container.querySelector('#term-btn-clear')?.addEventListener('click', () => {
     term?.clear();
     term?.focus();
@@ -94,7 +143,6 @@ export async function mount(container) {
     connectWS(container);
   });
 
-  // Quick keys buttons
   container.querySelectorAll('.key-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       const k = btn.dataset.key;
@@ -110,18 +158,14 @@ export async function mount(container) {
 
 function connectWS(container) {
   if (ws) {
-    try {
-      ws.close();
-    } catch {
-      /* ignore */
-    }
+    try { ws.close(); } catch {}
     ws = null;
   }
 
   const statusEl = container.querySelector('#term-status');
   if (statusEl) {
-    statusEl.className = 'badge bdg-norm';
-    statusEl.textContent = '… Connecting';
+    statusEl.className = 'tag';
+    statusEl.innerHTML = '<span class="dot"></span>… ' + t('terminal.disconnected', 'Connecting');
   }
 
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -132,23 +176,21 @@ function connectWS(container) {
     ws.binaryType = 'arraybuffer';
   } catch (err) {
     if (statusEl) {
-      statusEl.className = 'badge bdg-root';
-      statusEl.textContent = '⚠ Error';
+      statusEl.className = 'tag er';
+      statusEl.innerHTML = '<span class="dot"></span>⚠ Error';
     }
     return;
   }
 
   ws.onopen = () => {
     if (statusEl) {
-      statusEl.className = 'badge bdg-ok';
-      statusEl.textContent = '● ' + t('terminal.connected', 'Connected');
+      statusEl.className = 'tag ok';
+      statusEl.innerHTML = '<span class="dot"></span>' + t('terminal.connected', 'Connected');
     }
     try {
       fit?.fit();
       sendResize();
-    } catch {
-      /* ignore */
-    }
+    } catch {}
     term?.focus();
   };
 
@@ -162,15 +204,15 @@ function connectWS(container) {
 
   ws.onclose = () => {
     if (statusEl) {
-      statusEl.className = 'badge bdg-norm';
-      statusEl.textContent = '○ ' + t('terminal.disconnected', 'Disconnected');
+      statusEl.className = 'tag';
+      statusEl.innerHTML = '<span class="dot"></span>' + t('terminal.disconnected', 'Disconnected');
     }
   };
 
   ws.onerror = () => {
     if (statusEl) {
-      statusEl.className = 'badge bdg-root';
-      statusEl.textContent = '⚠ ' + t('terminal.disconnected', 'Disconnected');
+      statusEl.className = 'tag er';
+      statusEl.innerHTML = '<span class="dot"></span>' + t('terminal.disconnected', 'Disconnected');
     }
   };
 }
@@ -188,16 +230,16 @@ function sendResize() {
 }
 
 export function unmount() {
+  if (unsubscribeTheme) {
+    unsubscribeTheme();
+    unsubscribeTheme = null;
+  }
   if (reconnectTimer) {
     clearTimeout(reconnectTimer);
     reconnectTimer = null;
   }
   if (ws) {
-    try {
-      ws.close();
-    } catch {
-      /* ignore */
-    }
+    try { ws.close(); } catch {}
     ws = null;
   }
   if (observer) {

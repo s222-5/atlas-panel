@@ -121,6 +121,13 @@ func (s *Server) routes() {
 	mux.Handle("POST /api/users/password", s.withAuth(s.csrf(http.HandlerFunc(s.handleUserPassword))))
 	mux.Handle("POST /api/users/delete", s.withAuth(s.csrf(http.HandlerFunc(s.handleUserDelete))))
 
+	// Identity & access (design doc §8.1, §8.2).
+	mux.Handle("POST /api/me/password", s.withAuth(s.csrf(http.HandlerFunc(s.handleMePassword))))
+	mux.Handle("GET /api/me/totp/setup", s.withAuth(http.HandlerFunc(s.handleMeTOTPSetup)))
+	mux.Handle("POST /api/me/totp/enable", s.withAuth(s.csrf(http.HandlerFunc(s.handleMeTOTPEnable))))
+	mux.Handle("POST /api/me/totp/disable", s.withAuth(s.csrf(http.HandlerFunc(s.handleMeTOTPDisable))))
+	mux.Handle("GET /api/me/totp/codes", s.withAuth(http.HandlerFunc(s.handleMeTOTPCodes)))
+
 	// Terminal (design doc §8.5): interactive PTY WebSocket.
 	mux.HandleFunc("GET /api/terminal/ws", s.handleTerminalWS)
 
@@ -128,14 +135,26 @@ func (s *Server) routes() {
 	mux.Handle("GET /api/services", s.withAuth(http.HandlerFunc(s.handleServiceList)))
 	mux.Handle("POST /api/services/action", s.withAuth(s.csrf(http.HandlerFunc(s.handleServiceAction))))
 
-	// System metrics (design doc §8.4): live CPU, memory, disk, network etc.
-	mux.Handle("GET /api/system/metrics", s.withAuth(http.HandlerFunc(s.handleSystemMetrics)))
+	// Sessions (design doc §8.1).
+	mux.Handle("GET /api/sessions", s.withAuth(http.HandlerFunc(s.handleSessionList)))
+	mux.Handle("POST /api/sessions/revoke", s.withAuth(s.csrf(http.HandlerFunc(s.handleSessionRevoke))))
+	mux.Handle("POST /api/sessions/revoke_others", s.withAuth(s.csrf(http.HandlerFunc(s.handleSessionRevokeOthers))))
 
-	// Audit & undo/redo (design doc §17, §18). API only for now.
+	// System metrics & events (design doc §8.4, Stage 1).
+	mux.Handle("GET /api/system/metrics", s.withAuth(http.HandlerFunc(s.handleSystemMetrics)))
+	mux.Handle("GET /api/system-events", s.withAuth(http.HandlerFunc(s.handleSystemEvents)))
+
+	// Audit & undo/redo (design doc §17, §18, Stage 3).
 	mux.Handle("GET /api/audit", s.withAuth(http.HandlerFunc(s.handleAuditList)))
+	mux.Handle("GET /api/audit/chain-export", s.withAuth(http.HandlerFunc(s.handleAuditChainExport)))
 	mux.Handle("POST /api/undo/preview", s.withAuth(s.csrf(http.HandlerFunc(s.handleUndoPreview))))
 	mux.Handle("POST /api/undo", s.withAuth(s.csrf(http.HandlerFunc(s.handleUndoExecute))))
 	mux.Handle("POST /api/redo", s.withAuth(s.csrf(http.HandlerFunc(s.handleRedoExecute))))
+	mux.Handle("GET /api/undo/requests", s.withAuth(http.HandlerFunc(s.handleUndoRequests)))
+	mux.Handle("POST /api/undo/request", s.withAuth(s.csrf(http.HandlerFunc(s.handleUndoRequest))))
+	mux.Handle("POST /api/undo/cancel", s.withAuth(s.csrf(http.HandlerFunc(s.handleUndoCancel))))
+	mux.Handle("POST /api/undo/approve", s.withAuth(s.csrf(http.HandlerFunc(s.handleUndoApprove))))
+	mux.Handle("POST /api/undo/reject", s.withAuth(s.csrf(http.HandlerFunc(s.handleUndoReject))))
 
 	// Files (design doc §8.2/§8.3) — reads and mutations.
 	mux.Handle("GET /api/files/list", s.withAuth(http.HandlerFunc(s.handleFileList)))
@@ -167,6 +186,8 @@ func (s *Server) routes() {
 		s.withAuth(s.csrf(http.HandlerFunc(s.handleArchiveCreate))))
 
 	// Resumable transfers (design doc §8.3).
+	mux.Handle("GET /api/files/stream", s.withAuth(http.HandlerFunc(s.handleFileStream)))
+
 	mux.Handle("POST /api/files/upload/init",
 		s.withAuth(s.csrf(http.HandlerFunc(s.handleUploadInit))))
 	mux.Handle("POST /api/files/upload/chunk",

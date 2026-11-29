@@ -9,6 +9,7 @@ package filemanager
 import (
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -73,6 +74,7 @@ func New(roots []string, limits Limits) (*Manager, error) {
 	}
 	if len(clean) == 0 {
 		clean = []string{string(filepath.Separator)}
+		log.Printf("filemanager: no roots configured, defaulting to \"/\" — restrict file_roots in production config")
 	}
 	// Canonicalize roots: resolve symlinks once so later comparisons (which
 	// resolve per-path) match (macOS /var -> /private/var, systemd tempdirs…).

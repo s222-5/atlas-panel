@@ -82,6 +82,24 @@ CREATE TABLE IF NOT EXISTS undo_entries (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_undo_audit ON undo_entries (audit_log_id);
 CREATE INDEX IF NOT EXISTS idx_undo_created ON undo_entries (created_at);
 
+CREATE TABLE IF NOT EXISTS undo_requests (
+    id                TEXT PRIMARY KEY,
+    audit_log_id      TEXT NOT NULL,
+    requester_id      TEXT NOT NULL,
+    requester_name    TEXT NOT NULL DEFAULT '',
+    reason            TEXT NOT NULL DEFAULT '',
+    status            TEXT NOT NULL DEFAULT 'pending',
+    strategy          TEXT NOT NULL DEFAULT 'cancel',
+    decided_by        TEXT NOT NULL DEFAULT '',
+    decided_at        TEXT NOT NULL DEFAULT '',
+    decision_note     TEXT NOT NULL DEFAULT '',
+    created_at        TEXT NOT NULL,
+    decided_expires_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_undo_requests_status ON undo_requests (status);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_undo_requests_auditlog
+    ON undo_requests (audit_log_id);
+
 CREATE TABLE IF NOT EXISTS blobs (
     blob_hash  TEXT PRIMARY KEY,
     size_bytes INTEGER NOT NULL,
