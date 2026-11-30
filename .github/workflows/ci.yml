@@ -1,0 +1,66 @@
+name: Atlas CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: atlas-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Atlas Verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Verify modules
+        run: go mod verify
+      - name: First-party Go formatting
+        shell: bash
+        run: |
+          set -euo pipefail
+          unformatted="$(git ls-files -z -- '*.go' ':!vendor/**' ':!web/vendor/**' ':!atlas-fixed/vendor/**' | xargs -0 -r gofmt -l)"
+          if [[ -n "$unformatted" ]]; then
+            printf 'Unformatted files:\n%s\n' "$unformatted"
+            exit 1
+          fi
+      - name: Static analysis
+        if: success() || failure()
+        run: go vet ./...
+      - name: Regression tests
+        if: success() || failure()
+        run: go test -count=1 ./...
+      - name: Race detection
+        if: success() || failure()
+        run: go test -race -count=1 ./...
+      - name: JavaScript syntax
+        if: success() || failure()
+        shell: bash
+        run: |
+          set -euo pipefail
+          while IFS= read -r -d '' file; do
+            printf 'Checking %s\n' "$file"
+            node --input-type=module --check < "$file"
+          done < <(find web/js -type f -name '*.js' -print0)
+      - name: Linux build
+        if: success() || failure()
+        env:
+          CGO_ENABLED: '0'
+        run: go build ./...
