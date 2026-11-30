@@ -1,0 +1,3 @@
+interface:
+  display_name: "atlas preserve"
+  short_description: "Preserve existing Atlas behavior when editing, refactoring, fixing bugs, redesig"

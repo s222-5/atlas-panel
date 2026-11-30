@@ -1,0 +1,3 @@
+interface:
+  display_name: "atlas repair"
+  short_description: "Diagnose and repair an Atlas bug, failing test, crash or unexpected behavior."

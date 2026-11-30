@@ -1,0 +1,8 @@
+# Atlas agent policy
+Read CLAUDE.md and ATLAS_DEVELOPER_AND_AI_GUIDE.md. Prefer current source and tests over historical claims. Linux/systemd is production; Go 1.26, SQLite, embedded ES modules and en/tr locales.
+
+Before editing, inspect git status/diff, identify the task, load the relevant .agents/skills/ skill and atlas-preserve, record baseline evidence and scope. Never overwrite user changes, rewrite history, push directly to main, or merge without owner approval. Keep unrelated repairs, features and visual redesign separate. Default to repair and preservation; new features require an explicit request.
+
+Protect auth/CSRF, roles and root-mode checks, signed IPC and independent helper validation, audit chain, undo/redo, SQLite migration and panel/rescue locking. Fix unsafe behavior when in scope; document compatibility effects and add negative tests. Do not use sudo, production servers, real data or credentials during routine verification. Use temp data and injected systemctl Runner. UI work targets web/, not reference copies; preserve API contracts, selectors, event bindings, route mounting, terminal lifecycle, locale parity and import-map/embed consistency.
+
+Run sh scripts/atlas-verify.sh for code changes before declaring completion. Separate existing failures from regressions; never disable tests or guards to pass. Report scope, evidence, tests actually run, outstanding risks and rollback. Use atlas-review before submitting. If installed, optional audit-context-building, differential-review, Semgrep, CodeQL and supply-chain skills supplement these rules; never assume they are installed or run.

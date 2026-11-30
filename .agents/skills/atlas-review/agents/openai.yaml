@@ -1,0 +1,3 @@
+interface:
+  display_name: "atlas review"
+  short_description: "Review Atlas diffs, pull requests, regression risks and verification results bef"
