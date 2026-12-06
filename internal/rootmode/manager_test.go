@@ -154,6 +154,32 @@ func TestDeactivate(t *testing.T) {
 	}
 }
 
+func TestDeactivateEndsAllGrantsForAccount(t *testing.T) {
+	m, store := newTestManager(t)
+	now := time.Now()
+	for _, session := range []models.RootSession{
+		{ID: "expired", UserID: "u1", SessionID: "s1", StartedAt: now.Add(-time.Hour), ExpiresAt: now.Add(-time.Minute), Active: true},
+		{ID: "current", UserID: "u1", SessionID: "s2", StartedAt: now, ExpiresAt: now.Add(time.Minute), Active: true},
+	} {
+		if err := store.CreateRootSession(session); err != nil {
+			t.Fatalf("CreateRootSession: %v", err)
+		}
+	}
+	if _, err := m.Activate("u2", "s3", time.Minute); err != nil {
+		t.Fatalf("Activate u2: %v", err)
+	}
+
+	if err := m.Deactivate("u1"); err != nil {
+		t.Fatalf("Deactivate: %v", err)
+	}
+	if session, ok := m.IsActive("u1"); ok {
+		t.Fatalf("old grant remained active: %+v", session)
+	}
+	if _, ok := m.IsActive("u2"); !ok {
+		t.Fatal("deactivating u1 also ended u2's grant")
+	}
+}
+
 func TestCleanupExpired(t *testing.T) {
 	m, store := newTestManager(t)
 

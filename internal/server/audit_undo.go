@@ -81,6 +81,19 @@ func (s *Server) handleAuditList(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "audit query failed")
 		return
 	}
+	if q.Get("actions") == "true" && s.opts.Undo != nil {
+		actions := make(map[string]string)
+		for _, entry := range result.Entries {
+			if mode := s.opts.Undo.AuditAction(entry.ID); mode != "" {
+				actions[entry.ID] = mode
+			}
+		}
+		writeJSON(w, http.StatusOK, struct {
+			*audit.QueryResult
+			Actions map[string]string `json:"actions"`
+		}{result, actions})
+		return
+	}
 	writeJSON(w, http.StatusOK, result)
 }
 
@@ -242,8 +255,9 @@ func (s *Server) handleUndoExecute(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "entry already undone")
 	case errors.As(err, &ce):
 		writeJSON(w, http.StatusConflict, map[string]any{
-			"error":    ce.Error(),
-			"conflict": ce.Conflict,
+			"error":      ce.Error(),
+			"conflict":   ce.Conflict,
+			"undone_ids": undoneIDs,
 		})
 	case err != nil:
 		s.auditLog(r, audit.LogEntry{
@@ -302,6 +316,7 @@ func (s *Server) handleRedoExecute(w http.ResponseWriter, r *http.Request) {
 	}
 
 	entryID, err := s.opts.Undo.Redo(r.Context(), actor, req.AuditLogID)
+	var conflict *undo.ConflictError
 	switch {
 	case errors.Is(err, db.ErrNotFound):
 		writeError(w, http.StatusNotFound, "undo entry not found")
@@ -319,6 +334,8 @@ func (s *Server) handleRedoExecute(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "entry has not been undone")
 	case errors.Is(err, undo.ErrRedoUnsupported):
 		writeError(w, http.StatusBadRequest, err.Error())
+	case errors.As(err, &conflict):
+		writeError(w, http.StatusConflict, conflict.Conflict.Message)
 	case err != nil:
 		s.auditLog(r, audit.LogEntry{
 			UserID:    actor.UserID,
@@ -406,6 +423,8 @@ func (s *Server) handleUndoCancel(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Get the request
+	s.undoRequests.Lock()
+	defer s.undoRequests.Unlock()
 	request, err := s.opts.Store.GetUndoRequestByID(req.RequestID)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "request not found")
@@ -476,10 +495,19 @@ func (s *Server) handleUndoRequest(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Check if already has pending request
+	s.undoRequests.Lock()
+	defer s.undoRequests.Unlock()
 	existing, err := s.opts.Store.GetUndoRequestByAuditLog(req.AuditLogID)
 	if err == nil && existing.Status == "pending" {
-		writeError(w, http.StatusConflict, "already has pending undo request")
-		return
+		if existing.DecidedExpiresAt.IsZero() || time.Now().Before(existing.DecidedExpiresAt) {
+			writeError(w, http.StatusConflict, "already has pending undo request")
+			return
+		}
+		existing.Status = "expired"
+		if err := s.opts.Store.UpdateUndoRequest(*existing); err != nil {
+			writeError(w, http.StatusInternalServerError, "undo request update failed")
+			return
+		}
 	}
 
 	// Get the audit log entry
@@ -495,6 +523,15 @@ func (s *Server) handleUndoRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	entry, err := s.opts.Store.GetUndoEntryByAuditLog(req.AuditLogID)
+	if errors.Is(err, db.ErrNotFound) || (err == nil && (entry.Undone || !time.Now().Before(entry.ExpiresAt))) {
+		writeError(w, http.StatusConflict, "no active undo entry")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "undo lookup failed")
+		return
+	}
 	// Create the request
 	requestID := models.GenerateID()
 	now := time.Now().UTC()
@@ -505,15 +542,15 @@ func (s *Server) handleUndoRequest(w http.ResponseWriter, r *http.Request) {
 	expiresAt := now.Add(time.Duration(expiryDays) * 24 * time.Hour) // expiry from config (default 14 days)
 
 	request := models.UndoRequest{
-		ID:               requestID,
-		AuditLogID:       req.AuditLogID,
-		RequesterID:      user.ID,
-		RequesterName:    user.Username,
-		Reason:           req.Reason,
-		Status:           "pending",
-		Strategy:         "cancel",
-		CreatedAt:        now,
-		DecidedAt:        expiresAt,
+		ID:            requestID,
+		AuditLogID:    req.AuditLogID,
+		RequesterID:   user.ID,
+		RequesterName: user.Username,
+		Reason:        req.Reason,
+		Status:        "pending",
+		Strategy:      "cancel",
+		CreatedAt:     now,
+
 		DecidedExpiresAt: expiresAt,
 	}
 
@@ -621,6 +658,8 @@ func (s *Server) handleUndoApprove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.undoRequests.Lock()
+	defer s.undoRequests.Unlock()
 	request, err := s.opts.Store.GetUndoRequestByID(req.RequestID)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "undo request not found")
@@ -631,6 +670,10 @@ func (s *Server) handleUndoApprove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !request.DecidedExpiresAt.IsZero() && !time.Now().Before(request.DecidedExpiresAt) {
+		writeError(w, http.StatusConflict, "undo request expired")
+		return
+	}
 	strategy := undo.ResolutionCancel
 	chosenStrat := request.Strategy
 	if req.Strategy != "" {
@@ -662,8 +705,9 @@ func (s *Server) handleUndoApprove(w http.ResponseWriter, r *http.Request) {
 		return
 	case errors.As(err, &ce):
 		writeJSON(w, http.StatusConflict, map[string]any{
-			"error":    ce.Error(),
-			"conflict": ce.Conflict,
+			"error":      ce.Error(),
+			"conflict":   ce.Conflict,
+			"undone_ids": undoneIDs,
 		})
 		return
 	case err != nil:
@@ -770,6 +814,8 @@ func (s *Server) handleUndoReject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.undoRequests.Lock()
+	defer s.undoRequests.Unlock()
 	request, err := s.opts.Store.GetUndoRequestByID(req.RequestID)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "undo request not found")

@@ -2,12 +2,12 @@ package filemanager
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 )
 
 // ConflictPolicy decides what happens when the upload destination already
@@ -240,6 +240,9 @@ func (m *Manager) CopyTree(srcPath, dstDir string) ([]string, error) {
 		return nil
 	})
 	if err != nil {
+		for _, path := range created {
+			_ = os.Remove(path)
+		}
 		return nil, err
 	}
 	return created, nil
@@ -255,7 +258,7 @@ func (m *Manager) copyFile(src, dst string, fi os.FileInfo) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
 	}
-	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, fi.Mode().Perm())
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, fi.Mode().Perm())
 	if err != nil {
 		return err
 	}
@@ -279,18 +282,22 @@ func (m *Manager) Open(clientPath string) (*os.File, os.FileInfo, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	f, err := os.Open(p)
+	return openRegular(p)
+}
+
+func openRegular(path string) (*os.File, os.FileInfo, error) {
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, nil, err
 	}
 	info, err := f.Stat()
 	if err != nil {
-		_ = f.Close()
+		f.Close()
 		return nil, nil, err
 	}
-	if info.IsDir() {
-		_ = f.Close()
-		return nil, nil, errors.New("filemanager: cannot stream a directory")
+	if !info.Mode().IsRegular() {
+		f.Close()
+		return nil, nil, ErrInvalidPath
 	}
 	return f, info, nil
 }

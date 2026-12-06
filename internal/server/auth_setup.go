@@ -58,6 +58,8 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.provisionWorkspace(r.Context(), user.ID)
+
 	s.auditLog(r, audit.LogEntry{
 		UserID:    user.ID,
 		Username:  user.Username,

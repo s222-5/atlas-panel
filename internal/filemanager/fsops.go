@@ -1,6 +1,7 @@
 package filemanager
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -192,22 +193,7 @@ func (m *Manager) Trash(path string) (string, error) {
 	if err := os.MkdirAll(trash, 0o700); err != nil {
 		return "", err
 	}
-	base := filepath.Base(p)
-	target := filepath.Join(trash, base)
-	if _, err := os.Stat(target); err == nil {
-		// Keep the trash entries unique.
-		for i := 1; i < 1000; i++ {
-			cand := filepath.Join(trash, fmt.Sprintf("%s.%d", base, i))
-			if _, err := os.Stat(cand); os.IsNotExist(err) {
-				target = cand
-				break
-			}
-		}
-	}
-	if err := os.Rename(p, target); err != nil {
-		return "", err
-	}
-	return target, nil
+	return moveToFreeName(p, trash)
 }
 
 // Restore moves a path back out of the trash box.
@@ -216,6 +202,9 @@ func (m *Manager) Restore(trashPath, destDir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if filepath.Dir(src) != m.TrashDir() {
+		return "", ErrInvalidPath
+	}
 	dst, err := m.Resolve(destDir)
 	if err != nil {
 		return "", err
@@ -223,20 +212,27 @@ func (m *Manager) Restore(trashPath, destDir string) (string, error) {
 	if err := os.MkdirAll(dst, 0o755); err != nil {
 		return "", err
 	}
-	target := filepath.Join(dst, filepath.Base(src))
-	if _, err := os.Stat(target); err == nil {
-		for i := 1; i < 1000; i++ {
-			cand := filepath.Join(dst, fmt.Sprintf("%s.%d", filepath.Base(src), i))
-			if _, err := os.Stat(cand); os.IsNotExist(err) {
-				target = cand
-				break
-			}
+	return moveToFreeName(src, dst)
+}
+
+func moveToFreeName(src, destDir string) (string, error) {
+	base := filepath.Base(src)
+	for i := 0; i < 1000; i++ {
+		name := base
+		if i != 0 {
+			name = fmt.Sprintf("%s.%d", base, i)
 		}
+		target := filepath.Join(destDir, name)
+		err := RenameNoReplace(src, target)
+		if errors.Is(err, os.ErrExist) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		return target, nil
 	}
-	if err := os.Rename(src, target); err != nil {
-		return "", err
-	}
-	return target, nil
+	return "", ErrNameConflict
 }
 
 // EmptyTrash removes every entry of the trash box and returns the number of
@@ -275,18 +271,7 @@ func (m *Manager) Stat(path string) (Entry, error) {
 
 // Read returns file content capped at limit bytes (partial=true when cut).
 func (m *Manager) Read(path string, limit int64) (data []byte, partial bool, err error) {
-	p, err := m.Resolve(path)
-	if err != nil {
-		return nil, false, err
-	}
-	fi, err := os.Stat(p)
-	if err != nil {
-		return nil, false, err
-	}
-	if fi.IsDir() {
-		return nil, false, ErrInvalidPath
-	}
-	f, err := os.Open(p)
+	f, _, err := m.Open(path)
 	if err != nil {
 		return nil, false, err
 	}

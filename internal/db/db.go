@@ -119,7 +119,7 @@ func (s *Store) GetUndoRequestByAuditLog(auditLogID string) (*models.UndoRequest
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	row := s.db.QueryRow(`SELECT id, audit_log_id, requester_id, requester_name, reason, status, strategy, decided_by, decided_at, decision_note, created_at, decided_expires_at FROM undo_requests WHERE audit_log_id = ?`, auditLogID)
+	row := s.db.QueryRow(`SELECT id, audit_log_id, requester_id, requester_name, reason, status, strategy, decided_by, decided_at, decision_note, created_at, decided_expires_at FROM undo_requests WHERE audit_log_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1`, auditLogID)
 	r, err := scanUndoRequest(row)
 	if err != nil {
 		return nil, err

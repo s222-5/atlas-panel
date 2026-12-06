@@ -7,13 +7,17 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/atlas-panel/atlas/internal/db"
+	"github.com/atlas-panel/atlas/internal/filemanager"
 	"github.com/atlas-panel/atlas/internal/models"
 )
 
@@ -149,10 +153,41 @@ type Engine struct {
 	// serviceReverser applies the inverse service action. The panel wires
 	// it to a root-mode IPC call; nil means service toggles cannot be undone.
 	serviceReverser ServiceReverser
+	fileHistory     func(string) (FileHistory, error)
+	mutations       sync.Mutex
 }
 
 // ServiceReverser applies the inverse service action (design doc §10).
 type ServiceReverser func(ctx context.Context, unit, action string) error
+
+// FileHistory operates with the original audit owner's filesystem authority.
+type FileHistory interface {
+	UndoConflict(*models.UndoEntry) (*Conflict, error)
+	UndoFile(*models.UndoEntry, []byte, bool, ResolutionStrategy) error
+}
+
+func (e *Engine) SetFileHistory(resolve func(string) (FileHistory, error)) {
+	e.fileHistory = resolve
+}
+
+func (e *Engine) historyFor(entry *models.UndoEntry) (FileHistory, error) {
+	event, err := e.store.GetAuditLogByID(entry.AuditLogID)
+	if err != nil {
+		return nil, err
+	}
+	return e.fileHistory(event.UserID)
+}
+
+func (e *Engine) detectConflict(entry *models.UndoEntry) (*Conflict, error) {
+	if e.fileHistory == nil || entry.Type == models.UndoServiceToggle {
+		return DetectConflict(entry)
+	}
+	history, err := e.historyFor(entry)
+	if err != nil {
+		return nil, err
+	}
+	return history.UndoConflict(entry)
+}
 
 // NewEngine creates an undo engine.
 func NewEngine(store *db.Store, blobStore *BlobStore) *Engine {
@@ -224,20 +259,33 @@ func inverseServiceAction(action string) (string, bool) {
 
 // RecordFileCreate records that a file was created (undo = delete it).
 func (e *Engine) RecordFileCreate(auditLogID, filePath string) error {
+	return e.RecordFileCreates(auditLogID, []string{filePath})
+}
+
+// RecordWrittenFileCreate retains the digest of the bytes actually written.
+func (e *Engine) RecordWrittenFileCreate(auditID, path, hash string) error {
 	now := time.Now()
-	entry := models.UndoEntry{
-		ID:           models.GenerateID(),
-		AuditLogID:   auditLogID,
-		Type:         models.UndoFileCreate,
-		OriginalPath: filePath,
-		CreatedAt:    now,
-		ExpiresAt:    now.Add(e.retention),
+	return e.store.CreateUndoEntry(models.UndoEntry{ID: models.GenerateID(), AuditLogID: auditID, Type: models.UndoFileCreate, OriginalPath: path, Metadata: map[string]string{"after_sha256": hash}, CreatedAt: now, ExpiresAt: now.Add(e.retention)})
+}
+
+func (e *Engine) RecordFileCreates(auditLogID string, paths []string) error {
+	now := time.Now()
+	entries := make([]models.UndoEntry, 0, len(paths))
+	for _, path := range paths {
+		entries = append(entries, models.UndoEntry{ID: models.GenerateID(), AuditLogID: auditLogID, Type: models.UndoFileCreate, OriginalPath: path, CreatedAt: now, ExpiresAt: now.Add(e.retention)})
 	}
-	return e.store.CreateUndoEntry(entry)
+	return e.store.CreateUndoEntries(entries)
 }
 
 // RecordFileModify stores the original content before modification.
 func (e *Engine) RecordFileModify(auditLogID, filePath string, originalContent []byte, originalMode os.FileMode, originalUID, originalGID int) error {
+	return e.RecordFileModifyAfter(auditLogID, filePath, originalContent, originalMode, originalUID, originalGID, "")
+}
+
+func (e *Engine) RecordFileModifyAfter(auditLogID, filePath string, originalContent []byte, originalMode os.FileMode, originalUID, originalGID int, afterHash string) error {
+	e.mutations.Lock()
+	defer e.mutations.Unlock()
+
 	hash, err := e.blobStore.Store(originalContent)
 	if err != nil {
 		return fmt.Errorf("undo: store blob: %w", err)
@@ -249,6 +297,7 @@ func (e *Engine) RecordFileModify(auditLogID, filePath string, originalContent [
 		Type:           models.UndoFileModify,
 		OriginalPath:   filePath,
 		BackupBlobHash: hash,
+		Metadata:       map[string]string{"after_sha256": afterHash},
 		OriginalMode:   originalMode,
 		OriginalUID:    originalUID,
 		OriginalGID:    originalGID,
@@ -260,6 +309,9 @@ func (e *Engine) RecordFileModify(auditLogID, filePath string, originalContent [
 
 // RecordFileDelete stores the deleted file's content for restoration.
 func (e *Engine) RecordFileDelete(auditLogID, filePath string, originalContent []byte, originalMode os.FileMode, originalUID, originalGID int) error {
+	e.mutations.Lock()
+	defer e.mutations.Unlock()
+
 	hash, err := e.blobStore.Store(originalContent)
 	if err != nil {
 		return fmt.Errorf("undo: store blob: %w", err)
@@ -328,12 +380,48 @@ func (e *Engine) RecordChown(auditLogID, filePath string, originalUID, originalG
 
 // Undo executes the inverse operation for the given undo entry.
 func (e *Engine) Undo(undoEntryID string) error {
+	e.mutations.Lock()
+	defer e.mutations.Unlock()
+	return e.undo(undoEntryID, ResolutionForce)
+}
+
+func (e *Engine) undo(undoEntryID string, strategy ResolutionStrategy) error {
 	entry, err := e.store.GetUndoEntry(undoEntryID)
 	if err != nil {
 		return fmt.Errorf("undo: get entry: %w", err)
 	}
+	if !time.Now().Before(entry.ExpiresAt) {
+		return db.ErrNotFound
+	}
 	if entry.Undone {
 		return ErrAlreadyUndone
+	}
+
+	if strategy != ResolutionForce {
+		c, err := e.detectConflict(entry)
+		if err != nil {
+			return err
+		}
+		if c != nil {
+			return &ConflictError{Conflict: c}
+		}
+	}
+	if e.fileHistory != nil && entry.Type != models.UndoServiceToggle {
+		history, err := e.historyFor(entry)
+		if err != nil {
+			return err
+		}
+		var data []byte
+		if entry.Type == models.UndoFileModify || entry.Type == models.UndoFileDelete {
+			data, err = e.blobStore.Retrieve(entry.BackupBlobHash)
+			if err != nil {
+				return err
+			}
+		}
+		if err := history.UndoFile(entry, data, false, strategy); err != nil {
+			return err
+		}
+		return e.store.MarkUndone(undoEntryID)
 	}
 
 	switch entry.Type {
@@ -413,12 +501,18 @@ func (e *Engine) Undo(undoEntryID string) error {
 
 // Cleanup removes expired entries and their blobs, then garbage collects.
 func (e *Engine) Cleanup() (int, int64, error) {
+	e.mutations.Lock()
+	defer e.mutations.Unlock()
+
 	removed, err := e.store.CleanExpiredUndoEntries()
 	if err != nil {
 		return 0, 0, err
 	}
 
-	refs := e.store.ActiveBlobHashes()
+	refs, err := e.store.ActiveBlobHashes()
+	if err != nil {
+		return removed, 0, err
+	}
 	freed, err := e.blobStore.GarbageCollect(refs)
 	if err != nil {
 		return removed, 0, err
@@ -469,31 +563,40 @@ func DetectConflict(entry *models.UndoEntry) (*Conflict, error) {
 			}, nil
 		}
 
+		if entry.Metadata["after_sha256"] == "" {
+			return nil, nil
+		}
+		fallthrough
 	case models.UndoFileModify:
 		// The file should exist and we can check if it was modified further.
-		data, err := os.ReadFile(entry.OriginalPath)
+		info, err := os.Lstat(entry.OriginalPath)
 		if os.IsNotExist(err) {
-			return &Conflict{
-				Type:    ConflictDeletedSince,
-				Message: "file was deleted after modification",
-			}, nil
+			return &Conflict{Type: ConflictDeletedSince, Message: "file no longer exists"}, nil
 		}
 		if err != nil {
 			return nil, err
 		}
-		h := sha256.Sum256(data)
-		currentHash := hex.EncodeToString(h[:])
-		// If current hash doesn't match what was there at modify time,
-		// someone changed it again.
-		if entry.BackupBlobHash != "" && currentHash != entry.BackupBlobHash {
-			// This is expected — the backup is the ORIGINAL before modification.
-			// But if someone modified it AGAIN after our recorded modification,
-			// the current content differs from what our modification produced.
-			// We can't perfectly detect this without storing the post-modify hash,
-			// so we just flag it if current != backup (original).
+		if !info.Mode().IsRegular() {
+			return &Conflict{Type: ConflictReplacedSince, Message: "file type changed"}, nil
+		}
+		f, err := os.Open(entry.OriginalPath)
+		if err != nil {
+			return nil, err
+		}
+		defer f.Close()
+		digest := sha256.New()
+		if _, err := io.Copy(digest, f); err != nil {
+			return nil, err
+		}
+		currentHash := hex.EncodeToString(digest.Sum(nil))
+		expected := entry.Metadata["after_sha256"]
+		if expected == "" {
+			expected = entry.BackupBlobHash
+		}
+		if expected != "" && currentHash != expected {
 			return &Conflict{
 				Type:         ConflictModifiedSince,
-				OriginalHash: entry.BackupBlobHash,
+				OriginalHash: expected,
 				CurrentHash:  currentHash,
 				Message:      "file has been modified since the recorded operation",
 			}, nil
@@ -573,11 +676,12 @@ func canAccess(actor Actor, auditLog *models.AuditLog) bool {
 
 // PreviewItem describes what undoing one audit entry would do.
 type PreviewItem struct {
-	UndoEntry    *models.UndoEntry `json:"undo_entry"`
-	AuditLog     *models.AuditLog  `json:"audit_log,omitempty"`
-	Conflict     *Conflict         `json:"conflict,omitempty"`
-	RootRequired bool              `json:"root_required"`
-	Redoable     bool              `json:"redoable"`
+	AffectedPaths []string          `json:"affected_paths,omitempty"`
+	UndoEntry     *models.UndoEntry `json:"undo_entry"`
+	AuditLog      *models.AuditLog  `json:"audit_log,omitempty"`
+	Conflict      *Conflict         `json:"conflict,omitempty"`
+	RootRequired  bool              `json:"root_required"`
+	Redoable      bool              `json:"redoable"`
 }
 
 // redoable reports whether Redo would succeed for the entry. file_create is
@@ -593,8 +697,23 @@ func redoable(entry *models.UndoEntry) bool {
 	}
 }
 
+// AuditAction describes the action the audit view can offer for a visible entry.
+func (e *Engine) AuditAction(auditID string) string {
+	entry, err := e.store.GetUndoEntryByAuditLog(auditID)
+	if err != nil || !time.Now().Before(entry.ExpiresAt) {
+		return ""
+	}
+	if !entry.Undone {
+		return "undo"
+	}
+	if redoable(entry) {
+		return "redo"
+	}
+	return ""
+}
+
 // previewItem builds a PreviewItem for one entry + its audit record.
-func previewItem(entry *models.UndoEntry, al *models.AuditLog) (*PreviewItem, error) {
+func (e *Engine) previewItem(entry *models.UndoEntry, al *models.AuditLog) (*PreviewItem, error) {
 	item := &PreviewItem{
 		UndoEntry:    entry,
 		AuditLog:     al,
@@ -602,11 +721,25 @@ func previewItem(entry *models.UndoEntry, al *models.AuditLog) (*PreviewItem, er
 		Redoable:     redoable(entry),
 	}
 	if !entry.Undone {
-		conflict, err := DetectConflict(entry)
+		entries, err := e.store.ActiveUndoEntriesForAudit(entry.AuditLogID)
 		if err != nil {
 			return nil, err
 		}
-		item.Conflict = conflict
+		for _, affected := range entries {
+			if len(entries) > 1 {
+				item.AffectedPaths = append(item.AffectedPaths, affected.OriginalPath)
+			}
+			if item.Conflict != nil {
+				continue
+			}
+			conflict, err := e.detectConflict(affected)
+			if err != nil {
+				return nil, err
+			}
+			if conflict != nil {
+				item.Conflict = conflict
+			}
+		}
 	}
 	return item, nil
 }
@@ -624,7 +757,10 @@ func (e *Engine) PreviewByAuditLog(actor Actor, auditLogID string) (*PreviewItem
 	if !canAccess(actor, al) {
 		return nil, ErrForbidden
 	}
-	return previewItem(entry, al)
+	if !time.Now().Before(entry.ExpiresAt) {
+		return nil, db.ErrNotFound
+	}
+	return e.previewItem(entry, al)
 }
 
 // PreviewSince lists previews for all undo entries created at or after
@@ -640,10 +776,10 @@ func (e *Engine) PreviewSince(actor Actor, since time.Time) ([]PreviewItem, erro
 		if err != nil {
 			continue
 		}
-		if !canAccess(actor, &a) {
+		if !time.Now().Before(entry.ExpiresAt) || !canAccess(actor, &a) {
 			continue
 		}
-		item, err := previewItem(entry, &a)
+		item, err := e.previewItem(entry, &a)
 		if err != nil {
 			return nil, err
 		}
@@ -652,60 +788,69 @@ func (e *Engine) PreviewSince(actor Actor, since time.Time) ([]PreviewItem, erro
 	return out, nil
 }
 
-// entriesAfterAudit returns non-undone undo entries linked to audit records
-// newer than the given one (chronological order).
-func (e *Engine) entriesAfterAudit(auditLogID string) ([]*models.UndoEntry, error) {
-	al, err := e.store.GetAuditLogByID(auditLogID)
-	if err != nil {
-		return nil, err
+// sameFileHistory limits a cascade to the paths of the original file action.
+func sameFileHistory(target, entry *models.UndoEntry) bool {
+	if target.Type == models.UndoServiceToggle || entry.Type == models.UndoServiceToggle {
+		return false
 	}
-	var out []*models.UndoEntry
-	for _, a := range e.store.AllAuditLogs() {
-		if a.Seq <= al.Seq {
-			continue
+	for _, base := range []string{target.OriginalPath, target.NewPath} {
+		for _, path := range []string{entry.OriginalPath, entry.NewPath} {
+			if base != "" && path != "" && (filepath.Clean(base) == filepath.Clean(path)) {
+				return true
+			}
 		}
-		entry, err := e.store.GetUndoEntryByAuditLog(a.ID)
-		if err != nil || entry.Undone {
-			continue
-		}
-		out = append(out, entry)
 	}
-	return out, nil
+	return false
 }
 
 // buildUndoPlan returns the ordered list of entries to execute for the
-// requested resolution strategy, validating conflicts up front.
-func (e *Engine) buildUndoPlan(target *models.UndoEntry, strategy ResolutionStrategy) ([]*models.UndoEntry, error) {
-	checkConflicts := func(plan []*models.UndoEntry) ([]*models.UndoEntry, error) {
-		for _, en := range plan {
-			c, err := DetectConflict(en)
-			if err != nil {
-				return nil, err
-			}
-			if c != nil {
-				return nil, &ConflictError{Conflict: c}
-			}
-		}
-		return plan, nil
+// requested resolution strategy. Each step validates its resulting input state.
+func (e *Engine) buildUndoPlan(actor Actor, target *models.UndoEntry, strategy ResolutionStrategy) ([]*models.UndoEntry, error) {
+	plan, err := e.store.ActiveUndoEntriesForAudit(target.AuditLogID)
+	if err != nil {
+		return nil, err
 	}
-
-	switch strategy {
-	case ResolutionForce:
-		return []*models.UndoEntry{target}, nil
-	case ResolutionCascade:
-		later, err := e.entriesAfterAudit(target.AuditLogID)
+	if strategy == ResolutionCascade {
+		al, err := e.store.GetAuditLogByID(target.AuditLogID)
 		if err != nil {
 			return nil, err
 		}
-		return checkConflicts(append(later, target))
-	default: // ResolutionCancel (and empty): refuse on conflict
-		return checkConflicts([]*models.UndoEntry{target})
+		for _, a := range e.store.AllAuditLogs() {
+			if a.Seq <= al.Seq || !canAccess(actor, &a) {
+				continue
+			}
+			entries, err := e.store.ActiveUndoEntriesForAudit(a.ID)
+			if err != nil {
+				return nil, err
+			}
+			for _, entry := range entries {
+				if slices.ContainsFunc(plan, func(earlier *models.UndoEntry) bool { return sameFileHistory(earlier, entry) }) {
+					plan = append(plan, entry)
+				}
+			}
+		}
 	}
+	if strategy == ResolutionCancel && len(plan) > 1 {
+		for _, entry := range plan {
+			conflict, err := e.detectConflict(entry)
+			if err != nil {
+				return nil, err
+			}
+			if conflict != nil {
+				return nil, &ConflictError{Conflict: conflict}
+			}
+		}
+	}
+	slices.Reverse(plan)
+	return plan, nil
 }
 
 // UndoByAuditLog undoes the entry linked to auditLogID according to the
 // resolution strategy and returns the executed entry IDs in order.
 func (e *Engine) UndoByAuditLog(actor Actor, auditLogID string, strategy ResolutionStrategy) ([]string, error) {
+	e.mutations.Lock()
+	defer e.mutations.Unlock()
+
 	al, err := e.store.GetAuditLogByID(auditLogID)
 	if err != nil {
 		return nil, err
@@ -717,18 +862,21 @@ func (e *Engine) UndoByAuditLog(actor Actor, auditLogID string, strategy Resolut
 	if !canAccess(actor, al) {
 		return nil, ErrForbidden
 	}
+	if !time.Now().Before(target.ExpiresAt) {
+		return nil, db.ErrNotFound
+	}
 	if target.Undone {
 		return nil, ErrAlreadyUndone
 	}
 
-	plan, err := e.buildUndoPlan(target, strategy)
+	plan, err := e.buildUndoPlan(actor, target, strategy)
 	if err != nil {
 		return nil, err
 	}
 
 	var done []string
 	for _, en := range plan {
-		if err := e.Undo(en.ID); err != nil {
+		if err := e.undo(en.ID, strategy); err != nil {
 			return done, err
 		}
 		done = append(done, en.ID)
@@ -741,6 +889,9 @@ func (e *Engine) UndoByAuditLog(actor Actor, auditLogID string, strategy Resolut
 // file_delete and file_rename. file_modify/chmod/chown are undo-only
 // (ErrRedoUnsupported).
 func (e *Engine) Redo(ctx context.Context, actor Actor, auditLogID string) (string, error) {
+	e.mutations.Lock()
+	defer e.mutations.Unlock()
+
 	al, err := e.store.GetAuditLogByID(auditLogID)
 	if err != nil {
 		return "", err
@@ -752,8 +903,38 @@ func (e *Engine) Redo(ctx context.Context, actor Actor, auditLogID string) (stri
 	if !canAccess(actor, al) {
 		return "", ErrForbidden
 	}
+	if !time.Now().Before(entry.ExpiresAt) {
+		return "", db.ErrNotFound
+	}
 	if !entry.Undone {
 		return "", ErrNotUndone
+	}
+
+	if e.fileHistory != nil && entry.Type != models.UndoServiceToggle {
+		if !redoable(entry) {
+			return "", ErrRedoUnsupported
+		}
+		history, err := e.historyFor(entry)
+		if err != nil {
+			return "", err
+		}
+		var data []byte
+		switch entry.Type {
+		case models.UndoFileCreate:
+			data, err = e.blobStore.Retrieve(entry.Metadata["after_blob_hash"])
+		case models.UndoFileDelete:
+			data, err = e.blobStore.Retrieve(entry.BackupBlobHash)
+		}
+		if err != nil {
+			return "", err
+		}
+		if err := history.UndoFile(entry, data, true, ResolutionCancel); err != nil {
+			return "", err
+		}
+		if err := e.store.MarkRedone(entry.ID); err != nil {
+			return "", err
+		}
+		return entry.ID, nil
 	}
 
 	switch entry.Type {
@@ -783,12 +964,44 @@ func (e *Engine) Redo(ctx context.Context, actor Actor, auditLogID string) (stri
 		if mode == 0 {
 			mode = 0o600
 		}
-		if err := os.WriteFile(entry.OriginalPath, data, mode); err != nil {
-			return "", fmt.Errorf("undo: recreate file: %w", err)
+		file, err := os.CreateTemp(filepath.Dir(entry.OriginalPath), ".atlas-redo-*")
+		if err != nil {
+			return "", err
 		}
-		_ = os.Chmod(entry.OriginalPath, mode)
+		defer os.Remove(file.Name())
+		_, writeErr := file.Write(data)
+		if writeErr == nil {
+			writeErr = file.Chmod(mode)
+		}
+		closeErr := file.Close()
+		if writeErr != nil {
+			return "", writeErr
+		}
+		if closeErr != nil {
+			return "", closeErr
+		}
+		if err := filemanager.RenameNoReplace(file.Name(), entry.OriginalPath); err != nil {
+			if os.IsExist(err) {
+				return "", &ConflictError{Conflict: &Conflict{Type: ConflictReplacedSince, Message: "destination already exists"}}
+			}
+			return "", err
+		}
 
 	case models.UndoFileDelete:
+		file, err := os.Open(entry.OriginalPath)
+		if err == nil {
+			h := sha256.New()
+			_, err = io.Copy(h, file)
+			file.Close()
+			if err != nil {
+				return "", err
+			}
+			if hex.EncodeToString(h.Sum(nil)) != entry.BackupBlobHash {
+				return "", &ConflictError{Conflict: &Conflict{Type: ConflictModifiedSince, Message: "restored file has changed since undo"}}
+			}
+		} else if !os.IsNotExist(err) {
+			return "", err
+		}
 		if err := os.Remove(entry.OriginalPath); err != nil && !os.IsNotExist(err) {
 			return "", fmt.Errorf("undo: re-remove deleted file: %w", err)
 		}
@@ -797,7 +1010,10 @@ func (e *Engine) Redo(ctx context.Context, actor Actor, auditLogID string) (stri
 		if _, err := os.Stat(entry.OriginalPath); err != nil {
 			return "", fmt.Errorf("undo: redo rename: source missing: %w", err)
 		}
-		if err := os.Rename(entry.OriginalPath, entry.NewPath); err != nil {
+		if err := filemanager.RenameNoReplace(entry.OriginalPath, entry.NewPath); err != nil {
+			if os.IsExist(err) {
+				return "", &ConflictError{Conflict: &Conflict{Type: ConflictReplacedSince, Message: "rename destination already exists"}}
+			}
 			return "", fmt.Errorf("undo: redo rename: %w", err)
 		}
 

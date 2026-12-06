@@ -1,7 +1,6 @@
 package server
 
 import (
-	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -35,7 +34,7 @@ func (s *Server) fileUser(w http.ResponseWriter, r *http.Request) *models.User {
 
 // handleFileMkdir creates a single directory (not undoable in v1).
 func (s *Server) handleFileMkdir(w http.ResponseWriter, r *http.Request) {
-	if !s.requireFiles(w) {
+	if !s.requireFiles(w, r) {
 		return
 	}
 	user := s.fileUser(w, r)
@@ -47,7 +46,7 @@ func (s *Server) handleFileMkdir(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	if err := s.opts.Files.Mkdir(req.Path); err != nil {
+	if err := s.filesystem(r).Mkdir(req.Path); err != nil {
 		s.writeFmError(w, err)
 		return
 	}
@@ -58,7 +57,7 @@ func (s *Server) handleFileMkdir(w http.ResponseWriter, r *http.Request) {
 
 // handleFileRename renames/moves a path with an undo record.
 func (s *Server) handleFileRename(w http.ResponseWriter, r *http.Request, move bool) {
-	if !s.requireFiles(w) {
+	if !s.requireFiles(w, r) {
 		return
 	}
 	user := s.fileUser(w, r)
@@ -71,7 +70,7 @@ func (s *Server) handleFileRename(w http.ResponseWriter, r *http.Request, move b
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	if err := s.opts.Files.Rename(req.From, req.To); err != nil {
+	if err := s.filesystem(r).Rename(req.From, req.To); err != nil {
 		s.writeFmError(w, err)
 		return
 	}
@@ -99,7 +98,7 @@ func (s *Server) handleFileMove(w http.ResponseWriter, r *http.Request) {
 // handleFileCopy copies a file or a whole directory tree; the copy is
 // undoable (the created files are deleted again).
 func (s *Server) handleFileCopy(w http.ResponseWriter, r *http.Request) {
-	if !s.requireFiles(w) {
+	if !s.requireFiles(w, r) {
 		return
 	}
 	user := s.fileUser(w, r)
@@ -112,7 +111,7 @@ func (s *Server) handleFileCopy(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	src, err := s.opts.Files.Stat(req.From)
+	src, err := s.filesystem(r).Stat(req.From)
 	if err != nil {
 		s.writeFmError(w, err)
 		return
@@ -120,9 +119,9 @@ func (s *Server) handleFileCopy(w http.ResponseWriter, r *http.Request) {
 	var created []string
 	if src.IsDir {
 		// "to" is the destination directory for a folder copy.
-		created, err = s.opts.Files.CopyTree(req.From, req.To)
+		created, err = s.filesystem(r).CopyTree(req.From, req.To)
 	} else {
-		err = s.opts.Files.Copy(req.From, req.To)
+		err = s.filesystem(r).Copy(req.From, req.To)
 		created = []string{req.To}
 	}
 	if err != nil {
@@ -133,18 +132,8 @@ func (s *Server) handleFileCopy(w http.ResponseWriter, r *http.Request) {
 		map[string]string{"kind": "copy", "from": req.From,
 			"count": strconv.Itoa(len(created))})
 	undoRef := ""
-	if entry != nil && s.opts.Undo != nil {
-		allOk := true
-		for _, c := range created {
-			if err := s.opts.Undo.RecordFileCreate(entry.ID, c); err != nil {
-				log.Printf("server: undo record failed for %s: %v", c, err)
-				allOk = false
-				break
-			}
-		}
-		if allOk {
-			undoRef = entry.ID
-		}
+	if len(created) > 0 {
+		undoRef = s.fileUndoRef(func(id string) error { return s.opts.Undo.RecordFileCreates(id, created) }, entry)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"count": len(created), "reversible": undoRef != "",
@@ -154,7 +143,7 @@ func (s *Server) handleFileCopy(w http.ResponseWriter, r *http.Request) {
 
 // handleFileDelete removes a file (content captured for undo) or an empty dir.
 func (s *Server) handleFileDelete(w http.ResponseWriter, r *http.Request) {
-	if !s.requireFiles(w) {
+	if !s.requireFiles(w, r) {
 		return
 	}
 	user := s.fileUser(w, r)
@@ -166,7 +155,7 @@ func (s *Server) handleFileDelete(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	cap, err := s.opts.Files.Delete(req.Path)
+	cap, err := s.filesystem(r).Delete(req.Path)
 	if err != nil {
 		s.writeFmError(w, err)
 		return

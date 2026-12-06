@@ -2,7 +2,7 @@
 
 Atlas Panel, **bir Linux sunucusunu tarayıcıdan yönetmek** için geliştirilmiş, kendi sunucunda çalışan bir yönetim panelidir. Aynı arayüzden canlı sistem metriklerini, systemd servislerini, dosyaları, bir PTY terminalini, kullanıcı hesaplarını ve denetim kayıtlarını yönetir. Go sunucusu, SQLite veritabanı ve derleme adımı gerektirmeyen tarayıcı arayüzü kullanır. Aynı Go ikilisi HTTPS paneli, ayrıcalıklı yardımcı süreç ve yerel hesap kurtarma komutu olarak çalışır.
 
-Bu rehber, `7e774a3` tabanındaki **mevcut çalışma ağacına** dayanır. Çalışma ağacında commit edilmemiş kaynak, test ve arayüz değişiklikleri bulunuyor. Aşağıdaki davranışlar ilgili kodun okunduğu hali gösterir. Çalıştırma sonuçları [doğrulama bölümünde](#8-doğrulama-ve-ilk-çalıştırma) yer alır.
+Bu rehber uygulamanın güncel mimarisini ve API sözleşmesini açıklar. Çalıştırma ve test adımları [doğrulama bölümünde](#8-doğrulama-ve-ilk-çalıştırma) yer alır. Bir değişiklik için ilgili kod yolunu [mühendislik haritasından](docs/engineering-map.md), geliştirme becerisini [AGENTS.md](AGENTS.md) üzerinden bulabilirsin.
 
 ## 1. Doğru kaynak nerede?
 
@@ -14,10 +14,9 @@ Bu rehber, `7e774a3` tabanındaki **mevcut çalışma ağacına** dayanır. Çal
 | [internal/db/schema.go](internal/db/schema.go) | SQLite açılışında uygulanan şema |
 | [web/embed.go](web/embed.go), [web/index.html](web/index.html) | İkiliye gömülen gerçek arayüz ve tarayıcı giriş noktası |
 | [config.example.yaml](config.example.yaml), [internal/config/config.go](internal/config/config.go) | Kurulum örneği ve gerçekten işlenen yapılandırma anahtarları |
-| [README.md](README.md), [KURULUM.md](KURULUM.md), [CLAUDE.md](CLAUDE.md) | Genel kullanım, Linux kurulumu, önceki geliştirme kararları |
-| [Proje tasarım belgesi](<Server Panel – Proje Tasarım Belgesi (1).md>), [WebPLAN.md](WebPLAN.md), [proje_rapor.md](proje_rapor.md) | Tasarım amacı, geçmiş planlar ve bulgular. Uygulama durumunu handler ve testten doğrula. |
+| [README.md](README.md), [KURULUM.md](KURULUM.md), [e2e/README.md](e2e/README.md) | Genel kullanım, Linux kurulumu ve tarayıcı regresyon testleri |
 
-`web/` üretim arayüzüdür. `atlas-fixed/` ayrı bir arayüz kopyası, `atlas-screens-ref/` ve `atlas-screens.zip` tasarım referanslarıdır. `web/Archive.zip` dosyası embed desenine dahil edilmez. Eski `atlas-design-pack/` çalışma ağacından kaldırılmıştır. `dist/` içindeki hazır ikililerin derlendiği kaynak revizyonu bu incelemede doğrulanmadı. Kök `vendor/` Go paketlerini, `web/vendor/` tarayıcı paketlerini taşır.
+`web/`, ikiliye gömülen arayüzdür. Kök `vendor/` Go paketlerini, `web/vendor/` tarayıcı paketlerini taşır. `dist/` yerel derleme çıktılarının dizinidir.
 
 ## 2. Süreçler, platform ve veri
 
@@ -32,7 +31,7 @@ Yerel yönetici ── atlas-panel rescue ──► aynı veri dizini kilidi ve 
 
 - **Panel:** Varsayılan komut HTTPS sunucusunu açar. Yapılandırma okunur, veri dizini kilitlenir, SQLite açılır. Ardından kurulum ve oturum yöneticileri, audit, root modu, undo deposu, IPC istemcisi, dosya yöneticisi ve yükleme deposu oluşturulur. Beş dakikalık bakım döngüsü süresi dolan oturumları, root kayıtlarını, undo verilerini ve aktarım dosyalarını temizler.
 - **Helper:** `atlas-panel helper`, panelin oluşturduğu `ipc.key` ile Unix socket'i açar. İstemci ve sunucu satırla ayrılmış JSON zarfları kullanır. HMAC-SHA256, zaman damgası ve istek kimliği doğrulanır. Helper yalnızca kayıtlı tipleri işler. Paneldeki HTTP oturumları helper içinde doğrulanmaz. Servis mutasyonu panelde ve helper'da kontrol edilir. İlgili dosyalar [IPC](internal/ipc), [servis kayıtları](internal/services/register.go) ve [sistem olayları](internal/system/syslog.go).
-- **Linux servisleri:** [Panel birimi](systemd/atlas-panel.service) `atlas-panel` Unix hesabıyla, [helper birimi](systemd/atlas-panel-helper.service) root olarak çalışır. Panel biriminde `CAP_DAC_OVERRIDE` ve `CAP_DAC_READ_SEARCH` sürekli tanımlıdır. Bu yetkiler panel çalışırken dosya erişimini genişletir. Root modu ayrı bir uygulama kontrolüdür. `install.sh` mevcut sürümünde sudoers kuralı oluşturmaz.
+- **Linux servisleri:** [Panel birimi](systemd/atlas-panel.service) `atlas-panel` Unix hesabıyla, [helper birimi](systemd/atlas-panel-helper.service) root olarak çalışır. Helper, Atlas hesapları için Linux çalışma alanlarını hazırlar ve dosya ile terminal işlemlerini ilgili kullanıcının yetkileriyle başlatır. Dosya işlemlerini yürüten süreç, ev diziniyle sınırlamak için Landlock kullanır. HMAC imzalı bağlantı ve hesap eşlemesi [workspace](internal/workspace) paketindedir.
 - **CLI:** `version` kaynakta `0.1.0-dev` gösterir. `rescue` panel durdurulduktan sonra aynı dizin kilidini alır. Bulduğu ilk süper kullanıcı için geçici parola ve 10 yeni kurtarma kodu üretir, TOTP'yi kapatır, oturumları ve root modunu sonlandırır, işlemi audit'e yazar. `--yes` etkileşimli onayı atlar.
 - **Platform:** Linux/systemd üretim hedefidir. macOS için PTY ve sistem metriklerinin ayrı uygulamaları bulunur. Linux'un systemd, auditd ve dosya yetkileri macOS testlerinden doğrulanamaz. Go modülü `github.com/atlas-panel/atlas`, modülün Go tabanı `1.26.0`, temel bağımlılıklar `modernc.org/sqlite v1.60.1` ile `golang.org/x/crypto v0.58.0`.
 
@@ -48,7 +47,7 @@ Yerel yönetici ── atlas-panel rescue ──► aynı veri dizini kilidi ve 
 | `<data_dir>/undo/`, `<data_dir>/uploads/` | SHA-256 anahtarlı undo içerikleri ve parçalı aktarım geçici dosyaları. Yükleme oturum metadatası bellek içindedir. |
 | `<data_dir>/ipc.key`, `<data_dir>/db/setup.json`, `<data_dir>/tls/` | Helper imzalama anahtarı, tek kullanımlık kurulum token'ının özeti ve otomatik üretilen TLS çifti |
 
-[migrate.go](internal/db/migrate.go) ve [migration.go](internal/db/migration.go), şema sürümü boşken eski `<data_dir>/db/*.json` koleksiyonlarını saptar, zaman damgalı kopyalarını alır ve tek transaction içinde SQLite'a taşır. Denetim zinciri ve aktarım sonucu doğrulanır. Hata transaction'ı geri alır. Şema sürümü `1`. Elle güncellenen [SQL referans dosyasında](docs/sqlite-schema.sql) `undo_requests` tablosu eksik. Uygulama açılışta Go DDL'sini çalıştırır.
+[migrate.go](internal/db/migrate.go) ve [migration.go](internal/db/migration.go), şema sürümü boşken eski `<data_dir>/db/*.json` koleksiyonlarını saptar, zaman damgalı kopyalarını alır ve tek transaction içinde SQLite'a taşır. Denetim zinciri ve aktarım sonucu doğrulanır. Hata transaction'ı geri alır. Şema sürümü `1`. [SQL referansı](docs/sqlite-schema.sql) açılışta kullanılan Go DDL'sini belgeler.
 
 ## 3. Yapılandırma ve dağıtım
 
@@ -66,30 +65,30 @@ Linux önce `/etc/atlas-panel/config.yaml`, sonra `/etc/atlas-panel/config.yml`,
 | `undo_retention_days`, `undo_max_size_bytes` | `ATLAS_UNDO_RETENTION_DAYS`, `ATLAS_UNDO_MAX_SIZE` | `7`, `5368709120` bayt |
 | `log_level`, `language` | `ATLAS_LOG_LEVEL`, `ATLAS_LANGUAGE` | `info`, `en`. Tarayıcı dili kendi tercih mekanizmasından gelir. |
 
-`SystemEventsEnabled`, `MonitoredPaths`, `ExcludePaths`, `AllowSelfUndo` ve `RequireSecondApprover` Go yapısında tanımlı. Bunlar için YAML/env bağlantısı yok. `UndoRequestExpiryDays` için varsayılan 14 gündür. Talepte süre alanı yazılır. Onay ve ret yollarındaki süre denetimi ayrıca doğrulanmalıdır.
+`SystemEventsEnabled`, `MonitoredPaths`, `ExcludePaths`, `AllowSelfUndo` ve `RequireSecondApprover` Go yapısında tanımlıdır. Bunlar için YAML/env bağlantısı bulunmaz. Geri alma taleplerinde varsayılan süre 14 gündür.
 
-[scripts/build.sh](scripts/build.sh) `CGO_ENABLED=0` ile ikiliyi oluşturur ve yerel sürümü yazdırır. Linux hedefli çapraz derlemede ikiliyi macOS'ta çalıştırmayı denemeyen doğrudan `go build` komutunu kullan. [scripts/install.sh](scripts/install.sh) Linux servis hesabını, veri ve socket dizinlerini, örnek yapılandırmayı ve systemd birimlerini kurar. [scripts/deploy_vm.py](scripts/deploy_vm.py) belirli bir test VM'sine bağlı yerel yardımcı betiktir. Sabit kimlik bilgileri içerdiği için genel dağıtım akışında kullanılmamalıdır.
+[scripts/build.sh](scripts/build.sh), `CGO_ENABLED=0` ile ikiliyi oluşturur ve yerel sürümü yazdırır. Çapraz derleme ve systemd kurulumu için [kurulum kılavuzunu](KURULUM.md) kullan.
 
 ## 4. Kimlik ve yetkilendirme
 
 - **İlk kurulum:** `auth.SetupManager`, süper kullanıcı yoksa tek kullanımlık token üretir ve konsola yazar. `GET /api/setup/status` arayüzü kurulum veya giriş ekranına yönlendirir. Başarılı `POST /api/setup` ilk `superuser` hesabını ve oturumu oluşturur.
-- **Parola ve oturum:** Argon2id PHC biçiminde yeni hash üretilir. Eski PBKDF2 hash'leri doğrulanır ve başarılı parola kontrolünde yükseltilebilir. `atlas_session` Secure/HttpOnly/SameSite Strict, `atlas_csrf` Secure/SameSite Strict ve JavaScript'ten okunabilir. POST çağrıları çerezle eşleşen `X-CSRF-Token` başlığını gönderir. Süre veya boşta kalma sınırı aşıldığında doğrulama reddedilir. Giriş ve root yeniden doğrulama ayrı anahtarlarla 15 dakikada 5 başarısız deneme sınırını paylaşır.
-- **TOTP:** Profil kurulum uç noktası gizli anahtar, `otpauth` URI'si ve sekiz kod üretir. Etkinleştirme geçerli TOTP ister, devre dışı bırakma parola ister. Mevcut çalışma ağacında kurtarma kodları olduğu gibi saklanıp profil uç noktasından döndürülür. Giriş işleyicisi yalnızca TOTP doğrular. Kurtarma kodlarını kullanarak giriş akışı tamamlanmış sayılmamalıdır.
+- **Parola ve oturum:** Argon2id PHC biçiminde yeni hash üretilir. Eski PBKDF2 hash'leri doğrulanır ve başarılı parola kontrolünde yükseltilebilir. `atlas_session` Secure/HttpOnly/SameSite Strict, `atlas_csrf` Secure/SameSite Strict ve JavaScript'ten okunabilir. POST çağrıları çerezle eşleşen `X-CSRF-Token` başlığını gönderir. Süre veya boşta kalma sınırı aşıldığında doğrulama reddedilir. Giriş ve root doğrulaması ayrı anahtarlarla 15 dakikada 5 başarısız deneme sınırı uygular.
+- **TOTP:** Kurulum uç noktası gizli anahtar ve `otpauth` URI'si üretir. Etkinleştirme geçerli TOTP ister ve sekiz kurtarma kodu döndürür. Profil, kalan kod sayısını gösterir. Kodlar yenilenebilir ve özetleri saklanır. Girişte TOTP alanına yazılan kurtarma kodu tek kullanımda tüketilir. TOTP'yi devre dışı bırakmak için parola gerekir.
 - **Roller:** Model `superuser`, `admin`, `operator`, `user` ve `viewer` değerlerini tanır. Hesap yönetimi yalnızca `superuser` erişimine açıktır. Oluşturma ve rol değiştirme uçları `admin` ve `user` kabul eder. Sistem olayları `superuser`, `admin` ve `operator` kabul eder. Geri alma talebi uçları `superuser` ve `operator` değerlerini kullanır. Yetkiyi her handler'da ayrı oku.
-- **Root modu:** Geçerli panel oturumu + parola + etkinse TOTP ile başlatılır. `duration` saniye cinsinden sayı veya sayı dizgesi. Yanıt `root_active` ve `root_seconds` alanlarını taşır. `root_sessions` satırında oturum kimliği saklanır, aktiflik kontrolü kullanıcı kimliğine göre yapılır. Servis değişiklikleri ve geri alma onayı aktif root modu ister. Dosya handler'ları için genel bir root veya rol kontrolü uygulanmış sayılmamalıdır.
-- **Terminal:** [terminal.go](internal/server/terminal.go) WebSocket yükseltmesi sırasında oturum doğrular, ardından panelin işletim sistemi kimliğiyle `/bin/bash -l` başlatır. Root modu açılış/kapanış audit metadatasına yansır. Mevcut çalışma ağacındaki handler sudo ile yükseltilmiş PTY başlatmaz. Tarayıcı xterm.js ile ham terminal verisini taşır ve `type: "resize"`, `rows`, `cols` alanlarıyla boyut günceller.
+- **Root modu:** Geçerli panel oturumu + parola + etkinse TOTP ile başlatılır. `duration` saniye cinsinden sayı veya sayı dizgesi. Yanıt `root_active` ve `root_seconds` alanlarını taşır. `root_sessions` satırında oturum kimliği saklanır, aktiflik kontrolü kullanıcı kimliğine göre yapılır. Servis değişiklikleri ve geri alma onayı aktif root modu ister. Dosya işlemleri, çalışma alanının işletim sistemi izinlerine tabidir.
+- **Terminal:** [terminal.go](internal/server/terminal.go), WebSocket yükseltmesinden önce oturum ve HTTPS origin denetimi yapar. Linux çalışma alanı etkinse PTY hesaba ayrılan Linux kullanıcısıyla açılır. Yerel geliştirmede çalışma alanı olmadan panel kullanıcısının kabuğu açılır. Root modu, terminal açılış ve kapanışındaki audit metadatasına yansır. xterm.js, ham terminal verisini ve `type: "resize"`, `rows`, `cols` boyut güncellemelerini taşır.
 - **HTTP sınırı:** [middleware.go](internal/server/middleware.go) güvenlik başlıkları ve CSP'yi tanımlar. [tls.go](internal/server/tls.go) TLS dosyalarını hazırlar. API hatalarının çoğu `{"error":"..."}` biçimindedir. Bazı akışlar ve WebSocket başlangıç hataları düz HTTP yanıtı kullanır.
 
 ## 5. API haritası
 
-Rotaların kaynağı [server.go](internal/server/server.go). `GET /api/health` ve `GET /api/setup/status` herkese açık. `POST /api/setup` ve `POST /api/login` için CSRF gerekir. Diğer API yolları oturum ister. POST çağrıları CSRF ile korunur.
+Rotaların kaynağı [server.go](internal/server/server.go). `GET /api/health` ve `GET /api/setup/status` herkese açıktır. POST çağrıları CSRF koruması kullanır. Kurulum ve giriş dışındaki POST yolları ayrıca oturum ister.
 
 | Metot ve yol | Kontrat / yetki | Kaynak |
 | --- | --- | --- |
 | `GET /api/health`, `GET /api/setup/status`, `POST /api/setup` | Sağlık, kurulum durumu, `token` + `username` + `password` ile ilk hesap | [auth_setup.go](internal/server/auth_setup.go) |
 | `POST /api/login`, `POST /api/logout` | Girişte `username`, `password`, isteğe bağlı `totp`. Çıkış oturumu kapatır. | [auth_login.go](internal/server/auth_login.go) |
 | `GET /api/me`, `POST /api/me/password` | Kimlik, TOTP ve root durumu. Parola değişiminde `current_password`, `new_password`. | [auth_me.go](internal/server/auth_me.go) |
-| `GET /api/me/totp/setup`, `GET /api/me/totp/codes`, `POST /api/me/totp/enable`, `POST /api/me/totp/disable` | Üretim/görüntüleme ve etkinleştirme/kapatma | [auth_me.go](internal/server/auth_me.go) |
+| `GET /api/me/totp/setup`, `GET /api/me/totp/codes`, `POST /api/me/totp/codes`, `POST /api/me/totp/enable`, `POST /api/me/totp/disable` | Kurulum, etkinleştirme, kapatma, kalan kod sayısı ve kodları yenileme | [auth_me.go](internal/server/auth_me.go) |
 | `POST /api/root/start`, `POST /api/root/end` | Parola + varsa TOTP ile root modu. Ayrı `/api/root/extend` rotası yok. | [root.go](internal/server/root.go) |
 | `GET /api/sessions`, `POST /api/sessions/revoke`, `POST /api/sessions/revoke_others` | Kendi oturumları. Liste `sessions[]` içinde `id`, `ip_address`, `user_agent`, `created_at`, `last_activity_at`, `is_current` taşır. Tekil iptal `id` alır. Mevcut oturum için çıkış kullanılır. | [sessions.go](internal/server/sessions.go) |
 | `GET /api/users`, `POST /api/users`, `POST /api/users/role`, `POST /api/users/password`, `POST /api/users/delete` | Hesap listesi, yaratma, rol/parola değişimi, silme. `superuser` gerekir. | [users.go](internal/server/users.go) |
@@ -136,12 +135,12 @@ Varsayılan sınırlar önizleme 64 KiB, tam düzenleme 4 MiB, undo için yakala
 
 ### Undo, redo ve onay
 
-[undo](internal/undo/undo.go) mutasyondan önceki durumu ve gerekirse dosya içeriğini yakalar. Audit kaydı yazıldıktan sonra ona bağlı undo kaydı oluşturulur. UI, varsa yanıtın `reversible`, `undo_id` ve `audit_id` alanlarından geri alma sunar. Bazı işlemler veya büyük dosyalar için undo verisi tutulmaz.
+[undo](internal/undo/undo.go) mutasyondan önceki durumu ve gerekirse dosya içeriğini yakalar. Audit kaydı yazıldıktan sonra ona bağlı bir veya daha fazla undo kaydı oluşturulur. Klasör kopyalama ve arşiv açma, oluşturulan dosyaları tek bir audit kimliğine bağlar. Önizleme bu yolları `affected_paths` altında listeler. Bu tür kayıtların tuttuğu yollar, sonradan değişen dosya içeriğini doğrulamak için yeterli değildir. UI, varsa yanıtın `reversible`, `undo_id` ve `audit_id` alanlarından geri alma sunar. Bazı işlemler veya büyük dosyalar için undo verisi tutulmaz.
 
 - Doğrudan önizleme/undo/redo sözleşmesinde `audit_log_id` kullanılır. Motor, işlemin sahibi veya süper kullanıcı için erişim verir. Servis toggle türünün ters işlemi ayrıca root modu ister.
-- Undo varsayılan olarak çakışmada durur. `cascade` sonraki bağımlı işlemleri önce geri alır. `force` çakışmaya rağmen uygular. Doğrudan undo JSON'unda bunlar boolean, talep onayında `strategy` metnidir. Çakışma HTTP 409 ile döner.
+- Undo varsayılan olarak çakışmada durur. `cascade` sonraki bağımlı işlemleri önce geri alır. `force` çakışmaya rağmen uygular. Doğrudan undo isteklerinde `cascade` ve `force` boolean, talep onayında `strategy` metindir. Çakışma HTTP 409 ile döner. Adımların bir kısmı uygulanmışsa `undone_ids` tamamlanan adımları içerir.
 - Redo servis toggle, dosya oluşturma (sonraki blob varsa), silme ve yeniden adlandırmayla sınırlıdır. İçerik değiştirme, chmod ve chown için redo desteği yoktur.
-- Talep akışı SQLite'ta `pending` kaydı ve karar alanları saklar. Onay handler'ı ters işlemi çalıştırır. Bildirim yordamları log yazar. Bildirim tablosu ve onay kuyruğunu kullanan web arayüzü mevcut kaynakta bulunmuyor.
+- Talep akışı bir audit kaydı için aynı anda tek bir `pending` kayıt kabul eder. Süresi dolmuş bir talep onaylanamaz. Ret veya iptalden sonra yeni talep açılabilir. Onay handler'ı ters işlemi çalıştırır. Bildirim yordamları log yazar. Bildirim tablosu ve onay kuyruğunu kullanan web arayüzü mevcut kaynakta bulunmuyor.
 
 ## 7. Arayüzün çalışma biçimi
 
@@ -195,13 +194,7 @@ ATLAS_DATA_DIR="$atlas_data" \
 | Sistem olay ayrıştırıcıları | [sysmon_test.go](internal/system/sysmon_test.go), ardından kurulu Linux araçlarıyla uçtan uca kontrol |
 | Frontend | [embed_test.go](web/embed_test.go) gömülü dosyalar, import map ve dil anahtarlarını kontrol eder. Masaüstü ve mobil tarayıcıda etkin akışlar ayrıca denenir. |
 
-### Bu incelemede doğrulanan çalışma ağacı durumu
-
-- `go test ./...` ve `go vet ./...`, [main.go](cmd/atlas-panel/main.go#L55) içindeki bozuk Go sözdizimini raporladı. Kaynaktan uygulama ikilisi üretmeden önce bu giriş noktası düzeltilmeli.
-- İlk test koşusunda sandbox Unix socket ve yerel TCP dinleyicisi açan testleri engelledi. `internal/ipc`, `internal/server` ve `internal/services` paketlerinin testleri sandbox dışında yeniden çalıştırıldığında geçti. Diğer kütüphane paketleri ve `web` testleri ilk koşuda geçti.
-- `web/js/` altındaki uygulama JavaScript dosyaları Node sözdizimi kontrolünden geçti.
-- Kontrast betiğinin ölçtüğü 15 açık tema eşleştirmesi betikte tanımlı eşikleri geçti. Bu sonuç tarayıcıda tüm ekranların WCAG denetimi anlamına gelmez.
-- Bu inceleme canlı Linux/systemd kurulumu, tarayıcı akışları veya VM dağıtımı çalıştırmadı.
+Tarayıcı senaryoları ve Chromium iş akışı [E2E rehberinde](e2e/README.md) belgelenir. Test sunucusu, Linux'a özgü çalışma alanı ve gerçek systemd davranışlarını kapsamak için yeterli değildir. Bunları kurulu bir Linux test sisteminde doğrula.
 
 ## 9. Değişikliğe nereden başlanır?
 

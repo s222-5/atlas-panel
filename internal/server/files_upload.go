@@ -73,7 +73,7 @@ type uploadInitRequest struct {
 
 // handleUploadInit starts a resumable upload session (§8.3).
 func (s *Server) handleUploadInit(w http.ResponseWriter, r *http.Request) {
-	if !s.requireFiles(w) {
+	if !s.requireFiles(w, r) {
 		return
 	}
 	user := s.fileUser(w, r)
@@ -99,12 +99,12 @@ func (s *Server) handleUploadInit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The destination directory must resolve inside the managed roots.
-	resolvedDir, err := s.opts.Files.Resolve(dir)
+	resolvedDir, err := s.filesystem(r).Resolve(dir)
 	if err != nil {
 		s.writeFmError(w, err)
 		return
 	}
-	if req.Size < 0 || req.Size > s.opts.Files.Limits().MaxCopyBytes {
+	if req.Size < 0 || req.Size > s.filesystem(r).Limits().MaxCopyBytes {
 		writeError(w, http.StatusRequestEntityTooLarge, "upload exceeds size limit")
 		return
 	}
@@ -133,7 +133,7 @@ func (s *Server) handleUploadInit(w http.ResponseWriter, r *http.Request) {
 
 // handleUploadChunk accepts one chunk of an upload session (§8.3).
 func (s *Server) handleUploadChunk(w http.ResponseWriter, r *http.Request) {
-	if !s.requireFiles(w) {
+	if !s.requireFiles(w, r) {
 		return
 	}
 	user := s.fileUser(w, r)
@@ -177,7 +177,7 @@ func (s *Server) handleUploadChunk(w http.ResponseWriter, r *http.Request) {
 // handleUploadStatus reports the progress of an upload session and the byte
 // ranges still missing (resume support, §8.3).
 func (s *Server) handleUploadStatus(w http.ResponseWriter, r *http.Request) {
-	if !s.requireFiles(w) {
+	if !s.requireFiles(w, r) {
 		return
 	}
 	user := s.fileUser(w, r)
@@ -213,7 +213,7 @@ func (s *Server) handleUploadStatus(w http.ResponseWriter, r *http.Request) {
 // the staged bytes into the managed roots, applies the conflict policy and
 // records audit/undo entries (§8.3).
 func (s *Server) handleUploadComplete(w http.ResponseWriter, r *http.Request) {
-	if !s.requireFiles(w) {
+	if !s.requireFiles(w, r) {
 		return
 	}
 	user := s.fileUser(w, r)
@@ -252,8 +252,8 @@ func (s *Server) handleUploadComplete(w http.ResponseWriter, r *http.Request) {
 	}
 	defer f.Close()
 
-	capture := sess.TotalSize <= s.opts.Files.Limits().MaxUndoFileBytes
-	finalPath, created, original, skipped, err := s.opts.Files.FinalizeUpload(
+	capture := sess.TotalSize <= s.filesystem(r).Limits().MaxUndoFileBytes
+	finalPath, created, original, skipped, err := s.filesystem(r).FinalizeUpload(
 		sess.Dir, sess.Name, sess.RelPath, f,
 		filemanager.ParseConflictPolicy(sess.Conflict), capture)
 	if err != nil {
@@ -279,12 +279,12 @@ func (s *Server) handleUploadComplete(w http.ResponseWriter, r *http.Request) {
 	undoRef := ""
 	if created {
 		undoRef = s.fileUndoRef(func(id string) error {
-			return s.opts.Undo.RecordFileCreate(id, finalPath)
+			return s.opts.Undo.RecordWrittenFileCreate(id, finalPath, sum)
 		}, entry)
 	} else if original != nil {
 		undoRef = s.fileUndoRef(func(id string) error {
-			return s.opts.Undo.RecordFileModify(id, original.Path,
-				original.Content, original.Mode, original.UID, original.GID)
+			return s.opts.Undo.RecordFileModifyAfter(id, original.Path,
+				original.Content, original.Mode, original.UID, original.GID, sum)
 		}, entry)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -296,7 +296,7 @@ func (s *Server) handleUploadComplete(w http.ResponseWriter, r *http.Request) {
 
 // handleUploadCancel aborts an upload session and removes the staged bytes.
 func (s *Server) handleUploadCancel(w http.ResponseWriter, r *http.Request) {
-	if !s.requireFiles(w) {
+	if !s.requireFiles(w, r) {
 		return
 	}
 	user := s.fileUser(w, r)

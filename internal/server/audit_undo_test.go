@@ -480,6 +480,9 @@ func TestUndoRequestRejectAndCancelFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if _, err := env.engine.RecordServiceToggle(al.ID, "nginx.service", "start", models.ServiceUnit{}); err != nil {
+		t.Fatal(err)
+	}
 	// Operator requests undo
 	resp := doReq(t, http.MethodPost, env.ts.URL+"/api/undo/request",
 		`{"audit_log_id":"`+al.ID+`","reason":"wrong service started"}`,
@@ -506,6 +509,13 @@ func TestUndoRequestRejectAndCancelFlow(t *testing.T) {
 	if updatedReq.Status != "rejected" {
 		t.Fatalf("request status = %q, want rejected", updatedReq.Status)
 	}
+	resp = doReq(t, http.MethodPost, env.ts.URL+"/api/undo/request",
+		`{"audit_log_id":"`+al.ID+`","reason":"review again"}`,
+		[]*http.Cookie{op, env.csrf}, csrf)
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("new request after rejection: %d", resp.StatusCode)
+	}
+
 }
 
 func TestAuditChainExport(t *testing.T) {

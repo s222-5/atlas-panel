@@ -14,11 +14,7 @@ Restart=on-failure
 RestartSec=2
 UMask=0022
 
-# Option 2: Unprivileged panel with DAC capabilities and sudo access.
-# Ambient capabilities grant seamless filesystem browsing across protected directories,
-# while sudoers integration enables interactive root escalation in terminal and operations.
-AmbientCapabilities=CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH
-NoNewPrivileges=false
+NoNewPrivileges=true
 
 [Install]
 WantedBy=multi-user.target

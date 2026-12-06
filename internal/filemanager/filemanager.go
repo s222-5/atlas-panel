@@ -9,6 +9,7 @@ package filemanager
 import (
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"path/filepath"
@@ -19,11 +20,12 @@ import (
 
 // Sentinel errors mapped to HTTP statuses by the server layer.
 var (
-	ErrOutsideRoot = errors.New("filemanager: path outside allowed roots")
-	ErrInvalidPath = errors.New("filemanager: invalid path")
-	ErrTooLarge    = errors.New("filemanager: file too large")
-	ErrEncrypted   = errors.New("filemanager: encrypted archives are not supported")
-	ErrNotEmptyDir = errors.New("filemanager: directory not empty")
+	ErrOutsideRoot  = errors.New("filemanager: path outside allowed roots")
+	ErrInvalidPath  = errors.New("filemanager: invalid path")
+	ErrTooLarge     = errors.New("filemanager: file too large")
+	ErrEncrypted    = errors.New("filemanager: encrypted archives are not supported")
+	ErrNameConflict = errors.New("filemanager: no unused name found for the item")
+	ErrNotEmptyDir  = errors.New("filemanager: directory not empty")
 )
 
 // Limits bounds resource usage of file operations (design doc §12).
@@ -167,9 +169,20 @@ func captureFile(path string, fi os.FileInfo, maxBytes int64) (*Capture, error) 
 	if fi.Size() > maxBytes {
 		return nil, fmt.Errorf("%w: %d bytes exceeds undo capture limit", ErrTooLarge, fi.Size())
 	}
-	content, err := os.ReadFile(path)
+	file, opened, err := openRegular(path)
 	if err != nil {
 		return nil, err
+	}
+	defer file.Close()
+	if !os.SameFile(fi, opened) {
+		return nil, ErrInvalidPath
+	}
+	content, err := io.ReadAll(io.LimitReader(file, maxBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(content)) > maxBytes {
+		return nil, ErrTooLarge
 	}
 	uid, gid := ownerIDs(fi)
 	return &Capture{

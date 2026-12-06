@@ -1,7 +1,9 @@
 package server
 
 import (
+	"crypto/sha256"
 	"encoding/base64"
+	"fmt"
 	"net/http"
 	"path/filepath"
 	"strconv"
@@ -33,7 +35,7 @@ func indexByte(b []byte, c byte) int {
 // handleFilePreview returns a bounded preview: text, base64 image, archive
 // listing, or a size-only marker for binary files (§8.2: first 64 KB).
 func (s *Server) handleFilePreview(w http.ResponseWriter, r *http.Request) {
-	if !s.requireFiles(w) {
+	if !s.requireFiles(w, r) {
 		return
 	}
 	if userFromContext(r) == nil {
@@ -41,7 +43,7 @@ func (s *Server) handleFilePreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := r.URL.Query().Get("path")
-	entry, err := s.opts.Files.Stat(path)
+	entry, err := s.filesystem(r).Stat(path)
 	if err != nil {
 		s.writeFmError(w, err)
 		return
@@ -51,7 +53,7 @@ func (s *Server) handleFilePreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if archiveExt(path) {
-		entries, err := s.opts.Files.ArchiveList(path)
+		entries, err := s.filesystem(r).ArchiveList(path)
 		if err != nil {
 			s.writeFmError(w, err)
 			return
@@ -59,7 +61,7 @@ func (s *Server) handleFilePreview(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"kind": "archive", "entry": entry, "entries": entries})
 		return
 	}
-	data, partial, err := s.opts.Files.Read(path, s.opts.Files.Limits().MaxPreviewBytes)
+	data, partial, err := s.filesystem(r).Read(path, s.filesystem(r).Limits().MaxPreviewBytes)
 	if err != nil {
 		s.writeFmError(w, err)
 		return
@@ -87,7 +89,7 @@ type fileWriteRequest struct {
 
 // handleFileWrite creates or replaces a file, recording undo for edits.
 func (s *Server) handleFileWrite(w http.ResponseWriter, r *http.Request) {
-	if !s.requireFiles(w) {
+	if !s.requireFiles(w, r) {
 		return
 	}
 	sess := userFromContext(r)
@@ -105,7 +107,7 @@ func (s *Server) handleFileWrite(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	created, original, err := s.opts.Files.Write(req.Path, []byte(req.Content))
+	created, original, err := s.filesystem(r).Write(req.Path, []byte(req.Content))
 	if err != nil {
 		s.writeFmError(w, err)
 		return
@@ -120,14 +122,15 @@ func (s *Server) handleFileWrite(w http.ResponseWriter, r *http.Request) {
 	})
 
 	undoRef := ""
+	afterHash := fmt.Sprintf("%x", sha256.Sum256([]byte(req.Content)))
 	if created {
 		undoRef = s.fileUndoRef(func(id string) error {
-			return s.opts.Undo.RecordFileCreate(id, req.Path)
+			return s.opts.Undo.RecordWrittenFileCreate(id, req.Path, afterHash)
 		}, entry)
 	} else if original != nil {
 		undoRef = s.fileUndoRef(func(id string) error {
-			return s.opts.Undo.RecordFileModify(id, original.Path,
-				original.Content, original.Mode, original.UID, original.GID)
+			return s.opts.Undo.RecordFileModifyAfter(id, original.Path,
+				original.Content, original.Mode, original.UID, original.GID, afterHash)
 		}, entry)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
