@@ -109,8 +109,8 @@ export async function mount(container, params = {}) {
             </div>
             <div class="field" id="totp-row" hidden>
               <label for="li-totp">${t('login.totp', 'Authentication code')}</label>
-              <input id="li-totp" name="totp" class="in mono" inputmode="numeric" autocomplete="one-time-code" placeholder="6 digits" pattern="[0-9]{6}" style="height: 44px; letter-spacing: .2em;">
-              <span class="mu" style="font-size: 12px;">Shown only if your account uses two-factor.</span>
+              <input id="li-totp" name="totp" class="in mono" autocapitalize="characters" autocomplete="one-time-code" maxlength="8" pattern="[0-9]{6}|[A-Za-z2-9]{8}" style="height: 44px; letter-spacing: .2em;">
+              <span class="mu" style="font-size: 12px;">${t('login.totpHint', 'Enter a 6-digit authenticator code or an 8-character recovery code.')}</span>
             </div>
             <p class="error" id="login-error" hidden></p>
             <button type="submit" class="bt p" style="height: 44px; margin-top: 4px;">${t('login.submit', 'Sign in')}</button>
@@ -133,7 +133,7 @@ export async function mount(container, params = {}) {
           body: JSON.stringify(values),
         });
         if (authSuccessCallback) {
-          authSuccessCallback({ ...me, root_active: false });
+          authSuccessCallback(me);
         }
       } catch (err) {
         if (err.status === 401) {

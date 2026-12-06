@@ -2,7 +2,9 @@ package undo
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -224,13 +226,24 @@ func TestUndoByAuditLogCascadeOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Two additional writes must be undone newest first. Each conflict
+	// check must see the content restored by the previous undo step.
+	for _, pair := range [][2]string{{"v1", "v2"}, {"v2", "v3"}} {
+		event := auditEntry(t, log, models.EventFileModify, testUserID, testUsername)
+		if err := os.WriteFile(path, []byte(pair[1]), 0644); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.RecordFileModifyAfter(event.ID, path, []byte(pair[0]), 0644, 0, 0, fmt.Sprintf("%x", sha256.Sum256([]byte(pair[1])))); err != nil {
+			t.Fatal(err)
+		}
+	}
 	actor := Actor{UserID: testUserID, Username: testUsername}
 	ids, err := e.UndoByAuditLog(actor, al1.ID, ResolutionCascade)
 	if err != nil {
 		t.Fatalf("cascade: %v", err)
 	}
-	if len(ids) != 2 {
-		t.Fatalf("cascade undone %d entries, want 2 (modify then create)", len(ids))
+	if len(ids) != 4 {
+		t.Fatalf("cascade undone %d entries, want 4", len(ids))
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("cascade should end with the file removed, stat err=%v", err)
@@ -364,6 +377,19 @@ func TestRedoFileCreateDeleteRename(t *testing.T) {
 	if _, err := os.Stat(deletePath); err != nil {
 		t.Fatalf("undo should restore: %v", err)
 	}
+	if err := os.WriteFile(deletePath, []byte("edited"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	var conflict *ConflictError
+	if _, err := e.Redo(context.Background(), actor, alDelete.ID); !errors.As(err, &conflict) {
+		t.Fatalf("expected redo conflict: %v", err)
+	}
+	if data, err := os.ReadFile(deletePath); err != nil || string(data) != "edited" {
+		t.Fatalf("changed file lost: %q, %v", data, err)
+	}
+	if err := os.WriteFile(deletePath, []byte("bye"), 0644); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := e.Redo(context.Background(), actor, alDelete.ID); err != nil {
 		t.Fatalf("redo delete: %v", err)
 	}
@@ -429,5 +455,29 @@ func TestRedoUnsupported(t *testing.T) {
 	}
 	if _, err := e.Redo(context.Background(), actor, alCreate.ID); !errors.Is(err, ErrRedoUnsupported) {
 		t.Fatalf("redo create without blob = %v, want ErrRedoUnsupported", err)
+	}
+}
+
+func TestUndoBatchCreate(t *testing.T) {
+	e, _ := newTestEngine(t)
+	event := auditEntry(t, audit.NewLogger(e.store), models.EventFileCreate, testUserID, testUsername)
+	dir := t.TempDir()
+	paths := []string{filepath.Join(dir, "one"), filepath.Join(dir, "two")}
+	for _, p := range paths {
+		if err := os.WriteFile(p, []byte("file"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := e.RecordFileCreates(event.ID, paths); err != nil {
+		t.Fatal(err)
+	}
+	done, err := e.UndoByAuditLog(Actor{UserID: testUserID}, event.ID, ResolutionCancel)
+	if err != nil || len(done) != 2 {
+		t.Fatalf("batch undo: %v, %v", done, err)
+	}
+	for _, p := range paths {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Fatalf("file still present: %s", p)
+		}
 	}
 }

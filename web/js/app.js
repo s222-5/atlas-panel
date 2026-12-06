@@ -5,7 +5,7 @@ import { initTheme, getThemePreference, setThemePreference } from './core/theme.
 import { initResponsive } from './core/responsive.js';
 import { initI18n, t, format } from './core/i18n.js';
 import { api } from './core/api.js';
-import { setState, getState } from './core/state.js';
+import { canUseRootMode, setState, getState } from './core/state.js';
 import { registerView, navigate } from './core/router.js';
 import { onAuthSuccess } from './views/auth.js';
 
@@ -59,15 +59,16 @@ function updateRootDisplay() {
   const tpRootText = document.getElementById('tp-root-text');
   const sbMode = document.getElementById('sb-mode');
   const mobileRootBtn = document.getElementById('btn-mobile-root');
-  const user = getState().user;
+  const canUseRoot = canUseRootMode();
 
   if (app) app.classList.toggle('root', rootActive);
+  if (tpRootBtn) tpRootBtn.hidden = !canUseRoot || rootActive;
+  if (mobileRootBtn) mobileRootBtn.hidden = !canUseRoot;
 
   if (rootActive) {
     const formatted = formatTime(rootSeconds);
     if (tpRootStatus) tpRootStatus.hidden = false;
     if (tpRootText) tpRootText.textContent = `Root ${formatted}`;
-    if (tpRootBtn) tpRootBtn.hidden = true;
     if (sbMode) {
       sbMode.textContent = t('root.modeRoot', 'Root');
       sbMode.className = 'tag rt';
@@ -77,7 +78,6 @@ function updateRootDisplay() {
     }
   } else {
     if (tpRootStatus) tpRootStatus.hidden = true;
-    if (tpRootBtn && user) tpRootBtn.hidden = false;
     if (sbMode) {
       sbMode.textContent = t('root.modeNormal', 'Normal');
       sbMode.className = 'tag';
@@ -206,11 +206,12 @@ window.atlasOpenUndoDialog = async function (auditId, openerBtn, onComplete) {
       method: 'POST',
       body: JSON.stringify({ audit_log_id: auditId }),
     });
+    if (undoDialogAudit !== auditId || dialog?.hidden) return;
     const en = p.undo_entry || {};
     if (descEl) {
       descEl.textContent = format('undo.desc', {
         type: en.type || '?',
-        path: en.original_path || en.new_path || '—',
+        path: p.affected_paths?.join(', ') || en.original_path || en.new_path || '—',
       }, `Undo ${en.type}: ${en.original_path || en.new_path || '—'}`);
     }
 
@@ -223,8 +224,9 @@ window.atlasOpenUndoDialog = async function (auditId, openerBtn, onComplete) {
       conflictEl.textContent = format('undo.conflict', { m: p.conflict.message }, `Conflict: ${p.conflict.message}`);
       strategyRow.hidden = false;
     }
-    if (yesBtn) yesBtn.disabled = false;
+    if (yesBtn) yesBtn.disabled = !!(p.root_required && !rootActive);
   } catch (err) {
+    if (undoDialogAudit !== auditId || dialog?.hidden) return;
     if (dialog) dialog.hidden = true;
     alert(err.message);
   }
@@ -299,7 +301,6 @@ async function enterDashboard(me) {
   const sbAvatar = document.getElementById('sb-avatar');
   const sbHost = document.getElementById('sb-host');
   const mobProfile = document.getElementById('btn-mobile-profile');
-  const mobRoot = document.getElementById('btn-mobile-root');
 
   const initials = (me.username || 'AD').slice(0, 2).toUpperCase();
 
@@ -310,13 +311,11 @@ async function enterDashboard(me) {
     mobProfile.textContent = initials;
     mobProfile.hidden = false;
   }
-  if (mobRoot) mobRoot.hidden = false;
   if (sbHost) sbHost.textContent = window.location.hostname || 'srv-eu-01';
 
   // Show navigation and actions for signed-in sessions
   document.getElementById('sidebar').hidden = false;
   document.getElementById('btn-logout').hidden = false;
-  document.getElementById('btn-root-toggle').hidden = false;
 
   // Show accounts tab and admin group if superuser
   const isSuper = me.role === 'superuser';

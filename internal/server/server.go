@@ -10,6 +10,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/atlas-panel/atlas/internal/audit"
@@ -23,6 +24,7 @@ import (
 	"github.com/atlas-panel/atlas/internal/sysinfo"
 	"github.com/atlas-panel/atlas/internal/transfer"
 	"github.com/atlas-panel/atlas/internal/undo"
+	"github.com/atlas-panel/atlas/internal/workspace"
 )
 
 // Cookie names.
@@ -39,24 +41,26 @@ const maxJSONBody = 64 << 10 // 64 KiB
 // Root, IPC, Undo, Transfers and Static are optional and degrade gracefully
 // when nil.
 type Options struct {
-	Cfg       *config.Config
-	Store     *db.Store
-	Sessions  *auth.SessionManager
-	Setup     *auth.SetupManager
-	Audit     *audit.Logger
-	Root      *rootmode.Manager
-	IPC       *ipc.Client
-	Undo      *undo.Engine
-	Files     *filemanager.Manager
-	Transfers *transfer.Store
-	Static    fs.FS
+	Cfg        *config.Config
+	Store      *db.Store
+	Sessions   *auth.SessionManager
+	Setup      *auth.SetupManager
+	Audit      *audit.Logger
+	Root       *rootmode.Manager
+	IPC        *ipc.Client
+	Undo       *undo.Engine
+	Files      *filemanager.Manager
+	Workspaces *workspace.Client
+	Transfers  *transfer.Store
+	Static     fs.FS
 }
 
 // Server is the panel HTTP(S) server.
 type Server struct {
-	opts    Options
-	mux     *http.ServeMux
-	limiter *loginLimiter
+	undoRequests sync.Mutex
+	opts         Options
+	mux          *http.ServeMux
+	limiter      *loginLimiter
 
 	// sysinfo is a persistent collector reused across metric polls so that
 	// CPU percent and network rates can be derived from two samples.
@@ -127,6 +131,7 @@ func (s *Server) routes() {
 	mux.Handle("POST /api/me/totp/enable", s.withAuth(s.csrf(http.HandlerFunc(s.handleMeTOTPEnable))))
 	mux.Handle("POST /api/me/totp/disable", s.withAuth(s.csrf(http.HandlerFunc(s.handleMeTOTPDisable))))
 	mux.Handle("GET /api/me/totp/codes", s.withAuth(http.HandlerFunc(s.handleMeTOTPCodes)))
+	mux.Handle("POST /api/me/totp/codes", s.withAuth(s.csrf(http.HandlerFunc(s.handleMeRotateTOTPCodes))))
 
 	// Terminal (design doc §8.5): interactive PTY WebSocket.
 	mux.HandleFunc("GET /api/terminal/ws", s.handleTerminalWS)
@@ -157,49 +162,49 @@ func (s *Server) routes() {
 	mux.Handle("POST /api/undo/reject", s.withAuth(s.csrf(http.HandlerFunc(s.handleUndoReject))))
 
 	// Files (design doc §8.2/§8.3) — reads and mutations.
-	mux.Handle("GET /api/files/list", s.withAuth(http.HandlerFunc(s.handleFileList)))
-	mux.Handle("GET /api/files/stat", s.withAuth(http.HandlerFunc(s.handleFileStat)))
-	mux.Handle("GET /api/files/tree", s.withAuth(http.HandlerFunc(s.handleFileTree)))
-	mux.Handle("GET /api/files/trash", s.withAuth(http.HandlerFunc(s.handleTrashList)))
-	mux.Handle("POST /api/files/trash", s.withAuth(s.csrf(http.HandlerFunc(s.handleTrashMove))))
+	mux.Handle("GET /api/files/list", s.withAuth(s.withFileIdentity(http.HandlerFunc(s.handleFileList))))
+	mux.Handle("GET /api/files/stat", s.withAuth(s.withFileIdentity(http.HandlerFunc(s.handleFileStat))))
+	mux.Handle("GET /api/files/tree", s.withAuth(s.withFileIdentity(http.HandlerFunc(s.handleFileTree))))
+	mux.Handle("GET /api/files/trash", s.withAuth(s.withFileIdentity(http.HandlerFunc(s.handleTrashList))))
+	mux.Handle("POST /api/files/trash", s.withAuth(s.csrf(s.withFileIdentity(http.HandlerFunc(s.handleTrashMove)))))
 	mux.Handle("POST /api/files/trash/restore",
-		s.withAuth(s.csrf(http.HandlerFunc(s.handleTrashRestore))))
+		s.withAuth(s.csrf(s.withFileIdentity(http.HandlerFunc(s.handleTrashRestore)))))
 	mux.Handle("POST /api/files/trash/empty",
-		s.withAuth(s.csrf(http.HandlerFunc(s.handleTrashEmpty))))
-	mux.Handle("GET /api/files/read", s.withAuth(http.HandlerFunc(s.handleFileRead)))
-	mux.Handle("GET /api/files/preview", s.withAuth(http.HandlerFunc(s.handleFilePreview)))
-	mux.Handle("GET /api/files/search", s.withAuth(http.HandlerFunc(s.handleFileSearch)))
-	mux.Handle("GET /api/files/download", s.withAuth(http.HandlerFunc(s.handleFileDownload)))
-	mux.Handle("GET /api/files/archive", s.withAuth(http.HandlerFunc(s.handleArchiveList)))
-	mux.Handle("POST /api/files/write", s.withAuth(s.csrf(http.HandlerFunc(s.handleFileWrite))))
-	mux.Handle("POST /api/files/mkdir", s.withAuth(s.csrf(http.HandlerFunc(s.handleFileMkdir))))
-	mux.Handle("POST /api/files/rename", s.withAuth(s.csrf(http.HandlerFunc(s.handleFileRenamePath))))
-	mux.Handle("POST /api/files/move", s.withAuth(s.csrf(http.HandlerFunc(s.handleFileMove))))
-	mux.Handle("POST /api/files/copy", s.withAuth(s.csrf(http.HandlerFunc(s.handleFileCopy))))
-	mux.Handle("POST /api/files/delete", s.withAuth(s.csrf(http.HandlerFunc(s.handleFileDelete))))
-	mux.Handle("POST /api/files/chmod", s.withAuth(s.csrf(http.HandlerFunc(s.handleFileChmod))))
-	mux.Handle("POST /api/files/chown", s.withAuth(s.csrf(http.HandlerFunc(s.handleFileChown))))
-	mux.Handle("POST /api/files/upload", s.withAuth(s.csrf(http.HandlerFunc(s.handleFileUpload))))
+		s.withAuth(s.csrf(s.withFileIdentity(http.HandlerFunc(s.handleTrashEmpty)))))
+	mux.Handle("GET /api/files/read", s.withAuth(s.withFileIdentity(http.HandlerFunc(s.handleFileRead))))
+	mux.Handle("GET /api/files/preview", s.withAuth(s.withFileIdentity(http.HandlerFunc(s.handleFilePreview))))
+	mux.Handle("GET /api/files/search", s.withAuth(s.withFileIdentity(http.HandlerFunc(s.handleFileSearch))))
+	mux.Handle("GET /api/files/download", s.withAuth(s.withFileIdentity(http.HandlerFunc(s.handleFileDownload))))
+	mux.Handle("GET /api/files/archive", s.withAuth(s.withFileIdentity(http.HandlerFunc(s.handleArchiveList))))
+	mux.Handle("POST /api/files/write", s.withAuth(s.csrf(s.withFileIdentity(http.HandlerFunc(s.handleFileWrite)))))
+	mux.Handle("POST /api/files/mkdir", s.withAuth(s.csrf(s.withFileIdentity(http.HandlerFunc(s.handleFileMkdir)))))
+	mux.Handle("POST /api/files/rename", s.withAuth(s.csrf(s.withFileIdentity(http.HandlerFunc(s.handleFileRenamePath)))))
+	mux.Handle("POST /api/files/move", s.withAuth(s.csrf(s.withFileIdentity(http.HandlerFunc(s.handleFileMove)))))
+	mux.Handle("POST /api/files/copy", s.withAuth(s.csrf(s.withFileIdentity(http.HandlerFunc(s.handleFileCopy)))))
+	mux.Handle("POST /api/files/delete", s.withAuth(s.csrf(s.withFileIdentity(http.HandlerFunc(s.handleFileDelete)))))
+	mux.Handle("POST /api/files/chmod", s.withAuth(s.csrf(s.withFileIdentity(http.HandlerFunc(s.handleFileChmod)))))
+	mux.Handle("POST /api/files/chown", s.withAuth(s.csrf(s.withFileIdentity(http.HandlerFunc(s.handleFileChown)))))
+	mux.Handle("POST /api/files/upload", s.withAuth(s.csrf(s.withFileIdentity(http.HandlerFunc(s.handleFileUpload)))))
 	mux.Handle("POST /api/files/archive/extract",
-		s.withAuth(s.csrf(http.HandlerFunc(s.handleArchiveExtract))))
+		s.withAuth(s.csrf(s.withFileIdentity(http.HandlerFunc(s.handleArchiveExtract)))))
 	mux.Handle("POST /api/files/archive/create",
-		s.withAuth(s.csrf(http.HandlerFunc(s.handleArchiveCreate))))
+		s.withAuth(s.csrf(s.withFileIdentity(http.HandlerFunc(s.handleArchiveCreate)))))
 
 	// Resumable transfers (design doc §8.3).
-	mux.Handle("GET /api/files/stream", s.withAuth(http.HandlerFunc(s.handleFileStream)))
+	mux.Handle("GET /api/files/stream", s.withAuth(s.withFileIdentity(http.HandlerFunc(s.handleFileStream))))
 
 	mux.Handle("POST /api/files/upload/init",
-		s.withAuth(s.csrf(http.HandlerFunc(s.handleUploadInit))))
+		s.withAuth(s.csrf(s.withFileIdentity(http.HandlerFunc(s.handleUploadInit)))))
 	mux.Handle("POST /api/files/upload/chunk",
-		s.withAuth(s.csrf(http.HandlerFunc(s.handleUploadChunk))))
+		s.withAuth(s.csrf(s.withFileIdentity(http.HandlerFunc(s.handleUploadChunk)))))
 	mux.Handle("GET /api/files/upload/status",
-		s.withAuth(http.HandlerFunc(s.handleUploadStatus)))
+		s.withAuth(s.withFileIdentity(http.HandlerFunc(s.handleUploadStatus))))
 	mux.Handle("POST /api/files/upload/complete",
-		s.withAuth(s.csrf(http.HandlerFunc(s.handleUploadComplete))))
+		s.withAuth(s.csrf(s.withFileIdentity(http.HandlerFunc(s.handleUploadComplete)))))
 	mux.Handle("POST /api/files/upload/cancel",
-		s.withAuth(s.csrf(http.HandlerFunc(s.handleUploadCancel))))
+		s.withAuth(s.csrf(s.withFileIdentity(http.HandlerFunc(s.handleUploadCancel)))))
 	mux.Handle("GET /api/files/download/folder",
-		s.withAuth(http.HandlerFunc(s.handleFolderDownload)))
+		s.withAuth(s.withFileIdentity(http.HandlerFunc(s.handleFolderDownload))))
 
 	// Static UI (embedded).
 	if s.opts.Static != nil {

@@ -153,3 +153,63 @@ func (s *Store) UserCount() int {
 	}
 	return n
 }
+
+// SetLinuxUser records the dedicated workspace account without overwriting
+// concurrent changes to the Atlas user's security settings.
+func (s *Store) SetLinuxUser(id, name string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.db.Exec("UPDATE users SET linux_user = ? WHERE id = ? AND linux_user <> ?", name, id, name)
+	return err
+}
+
+// UpdateUserIfUnchanged prevents an account update from restoring a consumed
+// recovery code or replacing security settings changed by another request.
+func (s *Store) UpdateUserIfUnchanged(before, after models.User) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ok, err := affected(s.db.Exec(`UPDATE users SET username = ?, password_hash = ?, salt = ?,
+		totp_secret = ?, totp_enabled = ?, recovery_codes = ?, role = ?, updated_at = ?
+		WHERE id = ? AND updated_at = ? AND password_hash = ? AND totp_secret = ? AND recovery_codes = ?`,
+		after.Username, after.PasswordHash, after.Salt, after.TOTPSecret, btoi(after.TOTPEnabled),
+		jsonSlice(after.RecoveryCodes), string(after.Role), fmtTime(after.UpdatedAt),
+		before.ID, fmtTime(before.UpdatedAt), before.PasswordHash, before.TOTPSecret, jsonSlice(before.RecoveryCodes)))
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// ConsumeRecoveryCode serializes lookup and removal and rejects a login if
+// password or MFA settings changed after the password was verified.
+func (s *Store) ConsumeRecoveryCode(expected models.User, matches func(string) bool) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	current, err := scanUser(s.db.QueryRow("SELECT "+userColumns+" FROM users WHERE id = ?", expected.ID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if !current.TOTPEnabled || current.TOTPSecret != expected.TOTPSecret || current.PasswordHash != expected.PasswordHash {
+		return false, nil
+	}
+	remaining := make([]string, 0, len(current.RecoveryCodes))
+	found := false
+	for _, code := range current.RecoveryCodes {
+		if matches(code) {
+			found = true
+		} else {
+			remaining = append(remaining, code)
+		}
+	}
+	if !found {
+		return false, nil
+	}
+	_, err = s.db.Exec("UPDATE users SET recovery_codes = ? WHERE id = ?", jsonSlice(remaining), current.ID)
+	return err == nil, err
+}

@@ -156,11 +156,7 @@ export async function mount(container) {
           method: 'POST',
           body: JSON.stringify({ audit_log_id: auditId }),
         });
-        showError(container, '');
-        btn.dataset.mode = 'undo';
-        btn.className = 'bt sm';
-        btn.textContent = t('activity.undo', 'Undo');
-        btn.disabled = false;
+        await loadActivity(container);
       } catch (err) {
         showError(container, err.message);
         btn.disabled = false;
@@ -259,14 +255,14 @@ async function loadActivity(container) {
   showError(container, '');
 
   try {
-    const res = await api(`/api/audit?page=${activityPage}&page_size=25`);
+    const res = await api(`/api/audit?page=${activityPage}&page_size=25&actions=true`);
     const entries = Array.isArray(res.entries) ? res.entries : [];
     if (!entries.length) {
       tbody.innerHTML = `<tr><td colspan="6" class="mu" style="text-align: center; padding: 24px;">${t('activity.empty', 'No activity yet.')}</td></tr>`;
     } else {
       tbody.innerHTML = '';
       for (const entry of entries) {
-        tbody.appendChild(renderActivityRow(entry));
+        tbody.appendChild(renderActivityRow(entry, res.actions?.[entry.id]));
       }
     }
 
@@ -288,24 +284,33 @@ async function loadActivity(container) {
   }
 }
 
-function renderActivityRow(entry) {
+function renderActivityRow(entry, mode) {
   const tr = document.createElement('tr');
   const isSuccess = entry.status === 'success';
   const tagClass = isSuccess ? 'tag ok' : 'tag er';
   const tagText = isSuccess ? 'OK' : 'Failed';
 
-  const actionCol = isSuccess
-    ? `<button type="button" class="bt sm" data-audit-id="${entry.id}" data-mode="undo">${t('activity.undo', 'Undo')}</button>`
-    : `<span class="mu">—</span>`;
-
-  tr.innerHTML = `
-    <td><span class="${tagClass}">${tagText}</span></td>
-    <td class="mono" style="font-weight: 500;">${entry.event_code}</td>
-    <td>${entry.username}</td>
-    <td class="mono mu">${entry.target || '—'}</td>
-    <td class="mu">${fmtTime(entry.timestamp)}</td>
-    <td style="text-align: right;">${actionCol}</td>
-  `;
+  const values = [entry.event_code, entry.username, entry.target || '—', fmtTime(entry.timestamp)];
+  tr.innerHTML = `<td><span class="${tagClass}">${tagText}</span></td>`;
+  for (const [index, value] of values.entries()) {
+    const cell = tr.insertCell();
+    cell.className = ['mono', '', 'mono mu', 'mu'][index];
+    cell.textContent = value;
+  }
+  const action = tr.insertCell();
+  action.style.textAlign = 'right';
+  if (mode === 'undo' || mode === 'redo') {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'bt sm';
+    button.dataset.auditId = entry.id;
+    button.dataset.mode = mode;
+    button.textContent = mode === 'redo' ? t('activity.redo', 'Redo') : t('activity.undo', 'Undo');
+    action.append(button);
+  } else {
+    action.className = 'mu';
+    action.textContent = '—';
+  }
 
   return tr;
 }
@@ -372,16 +377,18 @@ function renderSystemEventRow(entry) {
   const statusText = isSuccess ? t('system-events.status.success', 'Success') : t('system-events.status.failure', 'Failure');
 
   tr.innerHTML = `
-    <td class="mu mono">${fmtTime(entry.time)}</td>
-    <td class="mu mono">${entry.type}</td>
-    <td class="mu">${entry.user || '—'}</td>
-    <td class="mu mono">${entry.command || entry.args || '—'}</td>
+    <td class="mu mono"></td>
+    <td class="mu mono"></td>
+    <td class="mu"></td>
+    <td class="mu mono"></td>
     <td style="text-align: center;">
       <span class="${privClass}" style="font-size: 11px; padding: 2px 6px; border-radius: 4px; display: inline-block; margin-right: 4px;">${privText}</span>
       <span class="${statusClass}" style="font-size: 11px; padding: 2px 6px; border-radius: 4px; display: inline-block;">${statusText}</span>
     </td>
   `;
 
+  const values = [fmtTime(entry.time), entry.type, entry.user || '—', entry.command || entry.args || '—'];
+  values.forEach((value, index) => { tr.cells[index].textContent = value; });
   return tr;
 }
 

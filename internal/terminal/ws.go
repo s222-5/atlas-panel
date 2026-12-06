@@ -101,6 +101,9 @@ func (c *Conn) ReadMessage() (int, []byte, error) {
 			length = binary.BigEndian.Uint64(ext)
 		}
 
+		if !masked || length > 1<<20 || header[0]&0x70 != 0 {
+			return 0, nil, errors.New("invalid or oversized WebSocket frame")
+		}
 		var maskKey []byte
 		if masked {
 			maskKey = make([]byte, 4)

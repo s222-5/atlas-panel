@@ -38,6 +38,7 @@ import (
 	"github.com/atlas-panel/atlas/internal/system"
 	"github.com/atlas-panel/atlas/internal/transfer"
 	"github.com/atlas-panel/atlas/internal/undo"
+	"github.com/atlas-panel/atlas/internal/workspace"
 	"github.com/atlas-panel/atlas/web"
 )
 
@@ -56,6 +57,20 @@ func main() {
 		runPanel()
 	case "helper":
 		runHelper()
+	case "workspace-file", "workspace-shell":
+		conn, err := workspace.WorkerConnection()
+		if err != nil {
+			log.Fatal(err)
+		}
+		if cmd == "workspace-file" {
+			err = workspace.ServeFile(conn)
+		} else {
+			err = workspace.ServeShell(conn)
+		}
+		conn.Close()
+		if err != nil {
+			log.Fatal(err)
+		}
 	case "rescue":
 		if err := runRescue(os.Args[2:], os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, "atlas-panel rescue:", err)
@@ -147,18 +162,34 @@ func runPanel() {
 		log.Fatalf("panel: transfer store: %v", err)
 	}
 
+	var workspaces *workspace.Client
+	if runtime.GOOS == "linux" {
+		workspaces = workspace.NewClient(ipcClient)
+		undoEngine.SetFileHistory(func(userID string) (undo.FileHistory, error) {
+			if _, err := store.GetUserByID(userID); err != nil {
+				return nil, err
+			}
+			account, err := workspaces.Ensure(context.Background(), userID)
+			if err != nil {
+				return nil, err
+			}
+			return workspaces.Files(context.Background(), userID, account), nil
+		})
+	}
+
 	srv, err := server.New(server.Options{
-		Cfg:       cfg,
-		Store:     store,
-		Sessions:  sessions,
-		Setup:     setup,
-		Audit:     auditLogger,
-		Root:      rootMgr,
-		IPC:       ipcClient,
-		Undo:      undoEngine,
-		Files:     fm,
-		Transfers: transferStore,
-		Static:    web.FS,
+		Cfg:        cfg,
+		Store:      store,
+		Sessions:   sessions,
+		Setup:      setup,
+		Audit:      auditLogger,
+		Root:       rootMgr,
+		IPC:        ipcClient,
+		Undo:       undoEngine,
+		Files:      fm,
+		Workspaces: workspaces,
+		Transfers:  transferStore,
+		Static:     web.FS,
 	})
 	if err != nil {
 		log.Fatalf("panel: server: %v", err)
@@ -245,6 +276,7 @@ func runHelper() {
 
 	// System event reading (Stage 1): auditd, logins, sudo via typed IPC.
 	system.RegisterHandlers(srv)
+	workspace.RegisterHelper(srv)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

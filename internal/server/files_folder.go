@@ -12,7 +12,7 @@ import (
 // handleFolderDownload streams a folder (or several paths) as a zip archive
 // without buffering it in memory (design doc §8.3).
 func (s *Server) handleFolderDownload(w http.ResponseWriter, r *http.Request) {
-	if !s.requireFiles(w) {
+	if !s.requireFiles(w, r) {
 		return
 	}
 	user := s.fileUser(w, r)
@@ -26,7 +26,7 @@ func (s *Server) handleFolderDownload(w http.ResponseWriter, r *http.Request) {
 	}
 	// Validate every path before streaming anything.
 	for _, p := range paths {
-		if _, err := s.opts.Files.Stat(p); err != nil {
+		if _, err := s.filesystem(r).Stat(p); err != nil {
 			s.writeFmError(w, err)
 			return
 		}
@@ -38,7 +38,7 @@ func (s *Server) handleFolderDownload(w http.ResponseWriter, r *http.Request) {
 		`attachment; filename="`+strings.ReplaceAll(name, `"`, "")+`"`)
 	w.WriteHeader(http.StatusOK)
 
-	count, total, err := s.opts.Files.WriteZipStream(w, paths)
+	count, total, err := s.filesystem(r).WriteZipStream(w, paths)
 	if err != nil {
 		// The response is already committed; log the failure and stop.
 		s.fileAudit(r, user, models.EventFileDownload, name, "failure",

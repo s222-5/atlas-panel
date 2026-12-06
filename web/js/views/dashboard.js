@@ -28,6 +28,7 @@ function generatePoints(values, maxVal = 100) {
 
 export async function mount(container) {
   container.innerHTML = `
+    <p id="dash-metrics-error" class="error" role="status" hidden></p>
     <!-- Top System Metrics Row -->
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px;">
       <!-- CPU Card -->
@@ -135,11 +136,14 @@ export async function mount(container) {
   container.querySelector('#dash-btn-files')?.addEventListener('click', () => navigate('files'));
   container.querySelector('#dash-view-activity')?.addEventListener('click', () => navigate('activity'));
 
+  const metricsError = container.querySelector('#dash-metrics-error');
+  const sBox = container.querySelector('#dash-services-list');
+  const aBox = container.querySelector('#dash-activity-list');
+
   // Load Services preview
   try {
     const data = await api('/api/services');
     const list = Array.isArray(data.services) ? data.services.slice(0, 5) : [];
-    const sBox = container.querySelector('#dash-services-list');
     if (sBox) {
       if (!list.length) {
         sBox.innerHTML = `<div class="mu" style="font-size: 13px; padding: 16px 20px;">${t('services.empty', 'No services found.')}</div>`;
@@ -156,25 +160,28 @@ export async function mount(container) {
           row.innerHTML = `
             ${statusTag}
             <div style="flex: 1; min-width: 140px;">
-              <div class="mono" style="font-weight: 500;">${u.name}</div>
-              <div class="mu" style="font-size: 13px;">${u.description || (u.enabled ? t('services.enabled', 'enabled') : t('services.disabled', 'disabled'))}</div>
+              <div class="mono" style="font-weight: 500;"></div>
+              <div class="mu" style="font-size: 13px;"></div>
             </div>
             <span class="mu mono" style="font-size: 12px;">${isRunning ? 'up' : 'inactive'}</span>
           `;
+          row.querySelector('div.mono').textContent = u.name;
+          row.querySelector('div.mu').textContent = u.description ||
+            (u.enabled ? t('services.enabled', 'enabled') : t('services.disabled', 'disabled'));
           sBox.appendChild(row);
         });
       }
     }
   } catch {
-    const sBox = container.querySelector('#dash-services-list');
-    if (sBox) sBox.innerHTML = `<div class="mu" style="font-size: 13px; padding: 16px 20px;">${t('services.empty', 'No services found.')}</div>`;
+    if (sBox) sBox.innerHTML = `<div class="error" role="status" style="font-size: 13px; padding: 16px 20px;">${t('dash.servicesUnavailable', 'Services could not be loaded.')}</div>`;
   }
+
+  if (!metricsError.isConnected) return;
 
   // Load Recent Activity preview
   try {
     const data = await api('/api/audit?page=1&page_size=3');
     const entries = Array.isArray(data.entries) ? data.entries : [];
-    const aBox = container.querySelector('#dash-activity-list');
     if (aBox) {
       if (!entries.length) {
         aBox.innerHTML = `<div class="mu" style="font-size: 13px; padding: 16px 20px;">${t('activity.empty', 'No activity yet.')}</div>`;
@@ -192,18 +199,19 @@ export async function mount(container) {
           row.innerHTML = `
             <span class="${tagClass}">${statusLabel}</span>
             <div style="flex: 1; min-width: 0;">
-              <div class="mono" style="font-size: 13px;">${e.event_code}</div>
-              <div class="mu" style="font-size: 12px;">${e.username} → ${e.target || '—'}</div>
+              <div class="mono" style="font-size: 13px;"></div>
+              <div class="mu" style="font-size: 12px;"></div>
             </div>
             <span class="mu" style="font-size: 12px;">${timeStr}</span>
           `;
+          row.querySelector('div.mono').textContent = e.event_code;
+          row.querySelector('div.mu').textContent = `${e.username} → ${e.target || '—'}`;
           aBox.appendChild(row);
         });
       }
     }
   } catch {
-    const aBox = container.querySelector('#dash-activity-list');
-    if (aBox) aBox.innerHTML = `<div class="mu" style="font-size: 13px; padding: 16px 20px;">${t('dash.hint', 'Activity will appear here.')}</div>`;
+    if (aBox) aBox.innerHTML = `<div class="error" role="status" style="font-size: 13px; padding: 16px 20px;">${t('dash.activityUnavailable', 'Recent activity could not be loaded.')}</div>`;
   }
 
   // --- Metrics Polling & Dynamic Sparkline Updates ---
@@ -230,8 +238,14 @@ export async function mount(container) {
 
   async function fetchMetrics() {
     try {
-      applyMetrics(await api('/api/system/metrics'));
-    } catch {}
+      const sample = await api('/api/system/metrics');
+      if (!metricsError.isConnected) return;
+      applyMetrics(sample);
+      metricsError.hidden = true;
+    } catch {
+      metricsError.textContent = t('dash.metricsUnavailable', 'Live metrics could not be refreshed. Retrying…');
+      metricsError.hidden = false;
+    }
   }
 
   function applyMetrics(d) {
@@ -287,8 +301,10 @@ export async function mount(container) {
     updateChart('dash-network-chart', netHistory, netTotalMb, 100);
   }
 
-  fetchMetrics();
-  metricsTimer = setInterval(fetchMetrics, METRICS_POLL_MS);
+  if (metricsError.isConnected) {
+    fetchMetrics();
+    metricsTimer = setInterval(fetchMetrics, METRICS_POLL_MS);
+  }
 }
 
 function formatRelativeTime(iso) {

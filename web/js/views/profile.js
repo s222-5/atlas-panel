@@ -1,7 +1,7 @@
 // Profile View — User info, Root mode launcher, Preferences, Security & Active Sessions
 import { api } from '../core/api.js';
 import { t, format, getLanguage, setLanguage } from '../core/i18n.js';
-import { getState, subscribe, setState } from '../core/state.js';
+import { canUseRootMode, getState, subscribe, setState } from '../core/state.js';
 import { getThemePreference, setThemePreference } from '../core/theme.js';
 
 let unsubscribeState = null;
@@ -49,7 +49,7 @@ function fmtDate(iso) {
 
 export async function mount(container) {
   // 1. Fetch fresh user details from /api/me
-  let me = getState().user || { username: 'admin', role: 'superuser', totp_enabled: false };
+  let me = getState().user || { username: '', totp_enabled: false };
   try {
     const res = await api('/api/me');
     me = { ...me, ...res };
@@ -60,6 +60,7 @@ export async function mount(container) {
 
   const initials = (me.username || 'AD').slice(0, 2).toUpperCase();
   const isSuper = me.role === 'superuser';
+  const canUseRoot = canUseRootMode(me);
   const roleLabel = isSuper
     ? t('accounts.superuser', 'Superuser')
     : me.role === 'admin'
@@ -95,7 +96,7 @@ export async function mount(container) {
         <!-- Left Column: Root Mode & Preferences -->
         <div style="flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 20px;">
           <!-- Root Mode Launcher Card -->
-          <div class="cd" id="prof-root-card">
+          <div class="cd" id="prof-root-card" ${canUseRoot ? '' : 'hidden'}>
             <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 4px;">
               <h2 style="font-size: 15px; font-weight: 600;">${t('profile.rootMode', 'Root mode')}</h2>
               <span id="prof-root-tag" class="tag">Off</span>
@@ -390,10 +391,6 @@ export async function mount(container) {
   });
 
   function openTotpSetupModal(data) {
-    const codesHtml = (data.recovery_codes || [])
-      .map((c) => `<div style="padding: 4px 8px; background: var(--bg); border: 1px solid var(--bd); border-radius: 6px; font-family: var(--mo); text-align: center;">${escapeHtml(c)}</div>`)
-      .join('');
-
     modalsHost.innerHTML = `
       <div class="scrim" id="totp-setup-modal">
         <form class="md" style="max-width: 480px;" role="dialog" aria-label="${t('profile.totpSetupTitle', 'Set up two-factor authentication')}">
@@ -407,14 +404,6 @@ export async function mount(container) {
               <button type="button" class="bt sm g" id="totp-copy-secret">${t('profile.copyCodes', 'Copy')}</button>
             </div>
             ${data.uri ? `<div style="margin-top: 8px;"><a href="${escapeHtml(data.uri)}" class="mu" style="font-size: 12px; text-decoration: underline;">${t('profile.openInAuthApp', 'Open in authenticator app')}</a></div>` : ''}
-          </div>
-
-          <div style="margin-bottom: 14px;">
-            <div class="mu" style="font-size: 12px; margin-bottom: 6px;">${t('profile.saveBackupCodesNotice', 'Save these recovery codes in a safe place. Each code can only be used once:')}</div>
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 12px; margin-bottom: 6px;">
-              ${codesHtml}
-            </div>
-            <button type="button" class="bt sm g" id="totp-copy-codes" style="width: 100%;">${t('profile.copyCodes', 'Copy recovery codes')}</button>
           </div>
 
           <div class="field">
@@ -445,12 +434,6 @@ export async function mount(container) {
       setTimeout(() => (e.target.textContent = t('profile.copyCodes', 'Copy')), 2000);
     };
 
-    modal.querySelector('#totp-copy-codes').onclick = (e) => {
-      navigator.clipboard?.writeText((data.recovery_codes || []).join('\n'));
-      e.target.textContent = t('profile.copied', 'Copied!');
-      setTimeout(() => (e.target.textContent = t('profile.copyCodes', 'Copy recovery codes')), 2000);
-    };
-
     form.onsubmit = async (e) => {
       e.preventDefault();
       errEl.hidden = true;
@@ -459,16 +442,12 @@ export async function mount(container) {
       submitBtn.disabled = true;
 
       try {
-        await api('/api/me/totp/enable', {
+        const result = await api('/api/me/totp/enable', {
           method: 'POST',
-          body: JSON.stringify({
-            secret: data.secret,
-            code,
-            recovery_codes: data.recovery_codes || [],
-          }),
+          body: JSON.stringify({ secret: data.secret, code }),
         });
-        modalsHost.innerHTML = '';
-        mount(container);
+        await mount(container);
+        openBackupCodesModal(result.recovery_codes);
       } catch (err) {
         errEl.textContent = err.message || 'Invalid authentication code';
         errEl.hidden = false;
@@ -477,17 +456,50 @@ export async function mount(container) {
     };
   }
 
-  // View Backup Codes
-  container.querySelector('#btn-backup-codes')?.addEventListener('click', async () => {
-    try {
-      const res = await api('/api/me/totp/codes');
-      openBackupCodesModal(res.recovery_codes || []);
-    } catch (err) {
-      alert(err.message || 'Failed to fetch recovery codes');
-    }
+  container.querySelector('#btn-backup-codes')?.addEventListener('click', () => {
+    modalsHost.innerHTML = `
+      <div class="scrim">
+        <form class="md" role="dialog" aria-label="${t('profile.backupCodes', 'Backup codes')}">
+          <h2>${t('profile.backupCodes', 'Backup codes')}</h2>
+          <p class="mu">${t('profile.rotateRecoveryHint', 'Generating new codes replaces all unused codes.')}</p>
+          <div class="field">
+            <label for="recovery-password">${t('profile.password', 'Password')}</label>
+            <input id="recovery-password" name="password" class="in" type="password" autocomplete="current-password" required>
+          </div>
+          <div class="field">
+            <label for="recovery-code">${t('profile.authCode', 'Authentication code')}</label>
+            <input id="recovery-code" name="code" class="in" inputmode="numeric" pattern="[0-9]{6}" required>
+          </div>
+          <p class="error" role="alert" hidden></p>
+          <div class="modal-actions">
+            <button type="button" class="bt g" data-cancel>${t('common.cancel', 'Cancel')}</button>
+            <button type="submit" class="bt p">${t('profile.rotateRecoveryCodes', 'Generate new codes')}</button>
+          </div>
+        </form>
+      </div>
+    `;
+    const form = modalsHost.querySelector('form');
+    const error = form.querySelector('[role=alert]');
+    const submit = form.querySelector('[type=submit]');
+    form.querySelector('[data-cancel]').onclick = () => { modalsHost.replaceChildren(); };
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      error.hidden = true;
+      submit.disabled = true;
+      try {
+        const data = Object.fromEntries(new FormData(form));
+        const result = await api('/api/me/totp/codes', { method: 'POST', body: JSON.stringify(data) });
+        openBackupCodesModal(result.recovery_codes);
+      } catch (err) {
+        error.textContent = err.message;
+        error.hidden = false;
+        submit.disabled = false;
+      }
+    };
   });
 
   function openBackupCodesModal(codes) {
+    const modalsHost = container.querySelector('#prof-modals-host');
     const codesHtml = codes
       .map((c) => `<div style="padding: 6px 8px; background: var(--bg); border: 1px solid var(--bd); border-radius: 6px; font-family: var(--mo); text-align: center; font-size: 13px;">${escapeHtml(c)}</div>`)
       .join('');
@@ -502,7 +514,7 @@ export async function mount(container) {
           </div>
           <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
             <button type="button" class="bt sm g" id="btn-copy-all-codes">${t('profile.copyCodes', 'Copy codes')}</button>
-            <button type="button" class="bt p" id="btn-close-backup-codes">${t('common.cancel', 'Close')}</button>
+            <button type="button" class="bt p" id="btn-close-backup-codes">${t('common.close', 'Close')}</button>
           </div>
         </div>
       </div>

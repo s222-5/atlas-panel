@@ -54,6 +54,41 @@ func (s *Store) CreateUndoEntry(entry models.UndoEntry) error {
 	return nil
 }
 
+func (s *Store) CreateUndoEntries(entries []models.UndoEntry) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, entry := range entries {
+		if err := insertUndo(tx, entry); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func (s *Store) ActiveUndoEntriesForAudit(id string) ([]*models.UndoEntry, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	rows, err := s.db.Query("SELECT "+undoColumns+" FROM undo_entries WHERE audit_log_id = ? AND undone = 0 ORDER BY rowid", id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var entries []*models.UndoEntry
+	for rows.Next() {
+		entry, err := scanUndo(rows)
+		if err != nil {
+			return nil, err
+		}
+		entries = append(entries, &entry)
+	}
+	return entries, rows.Err()
+}
+
 func (s *Store) GetUndoEntry(id string) (*models.UndoEntry, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -74,7 +109,7 @@ func (s *Store) GetUndoEntryByAuditLog(auditLogID string) (*models.UndoEntry, er
 	defer s.mu.RUnlock()
 
 	e, err := scanUndo(s.db.QueryRow(`SELECT `+undoColumns+`
-		FROM undo_entries WHERE audit_log_id = ? ORDER BY rowid LIMIT 1`, auditLogID))
+		FROM undo_entries WHERE audit_log_id = ? ORDER BY undone, rowid DESC LIMIT 1`, auditLogID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -163,16 +198,19 @@ func (s *Store) CleanExpiredUndoEntries() (int, error) {
 	return int(n), nil
 }
 
-// ActiveBlobHashes returns the set of blob hashes still referenced by
-// non-expired, non-undone undo entries (used by garbage collection).
-func (s *Store) ActiveBlobHashes() map[string]bool {
+// ActiveBlobHashes returns content needed by undo or by a supported redo.
+func (s *Store) ActiveBlobHashes() (map[string]bool, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
 	rows, err := s.db.Query(`SELECT backup_blob_hash FROM undo_entries
-		WHERE backup_blob_hash <> '' AND undone = 0`)
+		WHERE backup_blob_hash <> '' AND (undone = 0 OR type = ?)
+		UNION
+		SELECT json_extract(metadata, '$.after_blob_hash') FROM undo_entries
+		WHERE type = ? AND json_extract(metadata, '$.after_blob_hash') <> ''`,
+		models.UndoFileDelete, models.UndoFileCreate)
 	if err != nil {
-		return map[string]bool{}
+		return nil, err
 	}
 	defer rows.Close()
 
@@ -180,9 +218,9 @@ func (s *Store) ActiveBlobHashes() map[string]bool {
 	for rows.Next() {
 		var h string
 		if err := rows.Scan(&h); err != nil {
-			return map[string]bool{}
+			return nil, err
 		}
 		refs[h] = true
 	}
-	return refs
+	return refs, rows.Err()
 }

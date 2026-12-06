@@ -23,6 +23,9 @@ const maxRequestBytes = 1 << 20 // 1 MiB
 // could leak root-side information).
 type Handler func(ctx context.Context, req *Request) (any, error)
 
+// StreamHandler takes over a verified connection after the client receives its acknowledgement.
+type StreamHandler func(context.Context, *Request, *net.UnixConn)
+
 // Server listens on a Unix socket and dispatches authenticated typed
 // requests to registered handlers. It serves exactly one request per
 // connection, which keeps the protocol simple and stateless.
@@ -32,6 +35,7 @@ type Server struct {
 
 	mu       sync.RWMutex
 	handlers map[Type]Handler
+	streams  map[Type]StreamHandler
 
 	ln net.Listener
 }
@@ -46,7 +50,17 @@ func NewServer(path string, key []byte) (*Server, error) {
 		path:     path,
 		signer:   signer,
 		handlers: make(map[Type]Handler),
+		streams:  make(map[Type]StreamHandler),
 	}, nil
+}
+
+func (s *Server) RegisterStream(t Type, h StreamHandler) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.streams[t] != nil || s.handlers[t] != nil {
+		panic(fmt.Sprintf("ipc: handler already registered for %q", t))
+	}
+	s.streams[t] = h
 }
 
 // Register makes a handler available for the given request type.
@@ -54,7 +68,7 @@ func NewServer(path string, key []byte) (*Server, error) {
 func (s *Server) Register(t Type, h Handler) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, exists := s.handlers[t]; exists {
+	if s.handlers[t] != nil || s.streams[t] != nil {
 		panic(fmt.Sprintf("ipc: handler already registered for %q", t))
 	}
 	s.handlers[t] = h
@@ -130,7 +144,15 @@ func (s *Server) handleConn(ctx context.Context, conn net.Conn) {
 
 	s.mu.RLock()
 	h, ok := s.handlers[req.Type]
+	stream := s.streams[req.Type]
 	s.mu.RUnlock()
+
+	if stream != nil {
+		s.writeResponse(conn, &Response{ID: req.ID, OK: true})
+		_ = conn.SetDeadline(time.Time{})
+		stream(ctx, &req, conn.(*net.UnixConn))
+		return
+	}
 
 	resp := &Response{ID: req.ID}
 	if !ok {

@@ -5,8 +5,7 @@
 # What it does:
 #   1. builds dist/atlas-panel (skip with BIN=/path/to/binary)
 #   2. creates the unprivileged system user "atlas-panel"
-#   3. creates data/config/socket directories (setgid socket dir so the
-#      root helper's 0660 socket is group-connectable by the panel)
+#   3. creates data/config directories; systemd manages the socket directory
 #   4. installs the binary, config example and systemd units
 #   5. enables and starts both services
 set -euo pipefail
@@ -60,9 +59,6 @@ usermod -aG tty "$RUN_USER" 2>/dev/null || true
 # 3. Directories.
 install -d -m 0750 -o "$RUN_USER" -g "$RUN_USER" "$DATA_DIR"
 install -d -m 0755 -o root -g root "$CONFIG_DIR"
-# setgid directory: the socket created by the root helper inherits the
-# atlas-panel group, so the panel can connect to the 0660 socket.
-install -d -m 2770 -o root -g "$RUN_USER" "$SOCKET_DIR"
 
 # 4. Binary.
 install -m 0755 -o root -g root "$BIN_SRC" "$BIN_DST"
