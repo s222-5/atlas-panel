@@ -1,0 +1,3 @@
+interface:
+  display_name: "atlas security"
+  short_description: "Audit or repair Atlas authorization, sessions, root mode, IPC, file access, term"

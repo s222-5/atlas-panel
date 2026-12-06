@@ -114,3 +114,9 @@ Ready for review means the requested behavior is implemented, applicable regress
 Every report includes changed files and reasons; preserved behavior; exact checks and pass/fail/not-run results; existing vs newly introduced failures; assumptions, risks and limitations; rollback or restore steps when relevant.
 
 Protect existing functionality and data over speed.
+
+## 10. Project skills and hooks
+
+Use .agents/skills/atlas-preserve before executable changes and select atlas-repair, atlas-develop, atlas-ui or atlas-security for the task; use atlas-review before submission. Skills are subordinate to stabilization and approval rules above. Optional third-party security skills may supplement this workflow only after availability and trust are verified.
+
+Use scripts/atlas-verify.sh for local verification. Existing Atlas CI remains the application gate; Atlas guardrails CI independently checks hooks. Read docs/atlas-agent-guardrails.md for opt-in setup. Hooks are not a sandbox or a substitute for branch protection and tests.
