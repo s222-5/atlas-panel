@@ -30,8 +30,8 @@ Presence of controls is not proof of correct enforcement. Hash chains alone do n
 | Deployment | systemd units, data permissions, TLS configuration and documented private-network access reviewed |
 | Dependencies | Scan with govulncheck and review bundled dependency notices; record tool version, commit, date and actionable results |
 
-The batch undo data-loss risk is documented and confirmed by source review. Other rows are verification tasks, not asserted vulnerabilities. Do not mark them passed without evidence.
+The baseline batch undo data-loss risk was reproduced with regression tests and is addressed in the PR #8 integrity patch. See [verification](VERIFICATION.md) for scope and limits. Other rows are verification tasks, not asserted vulnerabilities. Do not mark them passed without evidence.
 
 ## Disclosure
 
-A dedicated reporting channel and supported-version policy need maintainer approval before publishing SECURITY.md. Avoid posting sensitive reproduction details in public issues. Until verification is complete, use Atlas on a disposable VM/private network and retain backups, as described in README.
+Follow [SECURITY.md](../SECURITY.md) for private reporting when GitHub enables the form, or for requesting a private contact without publishing sensitive details. The policy does not enable the repository setting. Atlas remains a preview evaluated on disposable VMs/private networks, as described in README.
