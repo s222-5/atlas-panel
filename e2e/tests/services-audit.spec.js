@@ -243,3 +243,46 @@ test.describe('helper unavailable', () => {
     await get(context.request, '/api/services', 503);
   });
 });
+
+test('undo dialog traps keyboard focus during preview and restores the opener', async ({ page, context, atlas }) => {
+  await provision(context, atlas);
+  const path = join(atlas.files, 'source', 'sample.txt');
+  const change = await post(context, '/api/files/write', { path, content: 'focus fixture' });
+  await openDashboard(page);
+  await nav(page, 'Audit log').click();
+  const opener = button(page.getByRole('row').filter({
+    has: page.locator(`[data-audit-id="${change.audit_id}"]`),
+  }), 'Undo');
+  let release;
+  const paused = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/undo/preview', async route => {
+    await paused;
+    await route.continue();
+  }, { times: 1 });
+  const dialog = page.getByRole('dialog', { name: 'Undo action' });
+  const cancel = button(dialog, 'Cancel');
+  const confirm = button(dialog, 'Undo');
+  try {
+    await opener.click();
+    await expect(cancel).toBeFocused();
+    await expect(confirm).toBeDisabled();
+    await page.keyboard.press('Tab');
+    await expect(cancel).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(cancel).toBeFocused();
+  } finally {
+    release();
+  }
+  await expect(confirm).toBeEnabled();
+  await page.keyboard.press('Shift+Tab');
+  await expect(confirm).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(opener).toBeFocused();
+  await opener.click();
+  await cancel.click();
+  await expect(dialog).toBeHidden();
+  await expect(opener).toBeFocused();
+});
