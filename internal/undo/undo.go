@@ -257,17 +257,39 @@ func inverseServiceAction(action string) (string, bool) {
 	return "", false
 }
 
-// RecordFileCreate records that a file was created (undo = delete it).
+// RecordFileCreate records a legacy path-only create. New writers should use
+// RecordWrittenFileCreate so undo can verify the created contents.
 func (e *Engine) RecordFileCreate(auditLogID, filePath string) error {
 	return e.RecordFileCreates(auditLogID, []string{filePath})
 }
 
 // RecordWrittenFileCreate retains the digest of the bytes actually written.
 func (e *Engine) RecordWrittenFileCreate(auditID, path, hash string) error {
-	now := time.Now()
-	return e.store.CreateUndoEntry(models.UndoEntry{ID: models.GenerateID(), AuditLogID: auditID, Type: models.UndoFileCreate, OriginalPath: path, Metadata: map[string]string{"after_sha256": hash}, CreatedAt: now, ExpiresAt: now.Add(e.retention)})
+	return e.RecordWrittenFileCreates(auditID, []filemanager.CreatedFile{{Path: path, SHA256: hash}})
 }
 
+// RecordWrittenFileCreates records one atomic batch using digests captured by
+// the original writes. Reading the paths here would mistake a later edit for
+// the original operation's output.
+func (e *Engine) RecordWrittenFileCreates(auditID string, files []filemanager.CreatedFile) error {
+	now := time.Now()
+	entries := make([]models.UndoEntry, 0, len(files))
+	for _, file := range files {
+		digest, err := hex.DecodeString(file.SHA256)
+		if err != nil || len(digest) != sha256.Size || file.Path == "" {
+			return errors.New("undo: invalid created-file content evidence")
+		}
+		entries = append(entries, models.UndoEntry{
+			ID: models.GenerateID(), AuditLogID: auditID, Type: models.UndoFileCreate,
+			OriginalPath: file.Path, Metadata: map[string]string{"after_sha256": hex.EncodeToString(digest)},
+			CreatedAt: now, ExpiresAt: now.Add(e.retention),
+		})
+	}
+	return e.store.CreateUndoEntries(entries)
+}
+
+// RecordFileCreates retains support for older callers without content evidence.
+// These entries require explicit force because their contents cannot be checked.
 func (e *Engine) RecordFileCreates(auditLogID string, paths []string) error {
 	now := time.Now()
 	entries := make([]models.UndoEntry, 0, len(paths))
@@ -554,20 +576,7 @@ type Conflict struct {
 // the undo entry's expectations.
 func DetectConflict(entry *models.UndoEntry) (*Conflict, error) {
 	switch entry.Type {
-	case models.UndoFileCreate:
-		// The file should still exist to undo a create.
-		if _, err := os.Stat(entry.OriginalPath); os.IsNotExist(err) {
-			return &Conflict{
-				Type:    ConflictDeletedSince,
-				Message: "file was already deleted since creation",
-			}, nil
-		}
-
-		if entry.Metadata["after_sha256"] == "" {
-			return nil, nil
-		}
-		fallthrough
-	case models.UndoFileModify:
+	case models.UndoFileCreate, models.UndoFileModify:
 		// The file should exist and we can check if it was modified further.
 		info, err := os.Lstat(entry.OriginalPath)
 		if os.IsNotExist(err) {
@@ -579,6 +588,17 @@ func DetectConflict(entry *models.UndoEntry) (*Conflict, error) {
 		if !info.Mode().IsRegular() {
 			return &Conflict{Type: ConflictReplacedSince, Message: "file type changed"}, nil
 		}
+		expected := entry.Metadata["after_sha256"]
+		if entry.Type == models.UndoFileCreate {
+			if expected == "" {
+				expected = entry.Metadata["after_blob_hash"]
+			}
+			if expected == "" {
+				return &Conflict{Type: ConflictModifiedSince, Message: "created-file content was not recorded; cannot verify that the file is unchanged"}, nil
+			}
+		} else if expected == "" {
+			expected = entry.BackupBlobHash
+		}
 		f, err := os.Open(entry.OriginalPath)
 		if err != nil {
 			return nil, err
@@ -589,10 +609,6 @@ func DetectConflict(entry *models.UndoEntry) (*Conflict, error) {
 			return nil, err
 		}
 		currentHash := hex.EncodeToString(digest.Sum(nil))
-		expected := entry.Metadata["after_sha256"]
-		if expected == "" {
-			expected = entry.BackupBlobHash
-		}
 		if expected != "" && currentHash != expected {
 			return &Conflict{
 				Type:         ConflictModifiedSince,
