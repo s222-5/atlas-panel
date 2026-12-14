@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -372,7 +374,7 @@ func TestUndoPermissionHTTP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := env.engine.RecordFileCreate(al.ID, path); err != nil {
+	if err := env.engine.RecordWrittenFileCreate(al.ID, path, fmt.Sprintf("%x", sha256.Sum256([]byte("bob made this")))); err != nil {
 		t.Fatal(err)
 	}
 
@@ -417,7 +419,7 @@ func TestUndoRequestAndApproveFlow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := env.engine.RecordFileCreate(al.ID, path); err != nil {
+	if err := env.engine.RecordWrittenFileCreate(al.ID, path, fmt.Sprintf("%x", sha256.Sum256([]byte("data")))); err != nil {
 		t.Fatal(err)
 	}
 
