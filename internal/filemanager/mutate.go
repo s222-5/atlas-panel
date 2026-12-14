@@ -2,7 +2,6 @@ package filemanager
 
 import (
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -37,41 +36,40 @@ func (m *Manager) Rename(from, to string) error {
 	return os.Rename(src, dst)
 }
 
-// Copy copies a single file (directory copy lands in a later phase).
+// Copy copies a single file.
 func (m *Manager) Copy(from, to string) error {
+	_, err := m.CopyWithDigest(from, to)
+	return err
+}
+
+// CopyWithDigest copies a single file and retains the digest of the written
+// bytes so later edits can be detected before undoing the copy.
+func (m *Manager) CopyWithDigest(from, to string) (CreatedFile, error) {
 	src, err := m.Resolve(from)
 	if err != nil {
-		return err
+		return CreatedFile{}, err
 	}
 	dst, err := m.Resolve(to)
 	if err != nil {
-		return err
+		return CreatedFile{}, err
 	}
 	fi, err := os.Stat(src)
 	if err != nil {
-		return err
+		return CreatedFile{}, err
 	}
 	if fi.IsDir() {
-		return fmt.Errorf("%w: directory copy is not supported yet", ErrInvalidPath)
+		return CreatedFile{}, fmt.Errorf("%w: directory copy is not supported yet", ErrInvalidPath)
 	}
 	if fi.Size() > m.limits.MaxCopyBytes {
-		return fmt.Errorf("%w: %d bytes exceeds copy limit", ErrTooLarge, fi.Size())
+		return CreatedFile{}, fmt.Errorf("%w: %d bytes exceeds copy limit", ErrTooLarge, fi.Size())
 	}
 	in, err := os.Open(src)
 	if err != nil {
-		return err
+		return CreatedFile{}, err
 	}
 	defer in.Close()
-	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, fi.Mode().Perm())
-	if err != nil {
-		return err
-	}
-	if _, err := io.Copy(out, in); err != nil {
-		out.Close()
-		os.Remove(dst)
-		return err
-	}
-	return out.Close()
+	created, _, err := copyCreatedFile(dst, fi.Mode().Perm(), in)
+	return created, err
 }
 
 // Delete removes a file, capturing its content for undo. Directories are only
