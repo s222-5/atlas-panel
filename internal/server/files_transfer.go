@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/atlas-panel/atlas/internal/filemanager"
 	"github.com/atlas-panel/atlas/internal/models"
 )
 
@@ -164,14 +165,15 @@ func (s *Server) handleArchiveCreate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	if err := s.filesystem(r).CreateZip(req.Dest, req.Paths); err != nil {
+	created, err := s.filesystem(r).CreateZipWithDigest(req.Dest, req.Paths)
+	if err != nil {
 		s.writeFmError(w, err)
 		return
 	}
 	entry := s.fileAudit(r, user, models.EventFileCreate, req.Dest, "success",
 		map[string]string{"kind": "compress", "count": strconv.Itoa(len(req.Paths))})
 	undoRef := s.fileUndoRef(func(id string) error {
-		return s.opts.Undo.RecordFileCreate(id, req.Dest)
+		return s.opts.Undo.RecordWrittenFileCreate(id, created.Path, created.SHA256)
 	}, entry)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"count": len(req.Paths), "reversible": undoRef != "",
@@ -195,16 +197,17 @@ func (s *Server) handleArchiveExtract(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	files, err := s.filesystem(r).ExtractMembers(req.Archive, req.Dest, req.Members)
+	created, err := s.filesystem(r).ExtractMembersWithDigests(req.Archive, req.Dest, req.Members)
 	if err != nil {
 		s.writeFmError(w, err)
 		return
 	}
+	files := filemanager.CreatedPaths(created)
 	entry := s.fileAudit(r, user, models.EventFileCreate, req.Archive, "success",
 		map[string]string{"kind": "extract", "count": strconv.Itoa(len(files))})
 	undoRef := ""
 	if len(files) > 0 {
-		undoRef = s.fileUndoRef(func(id string) error { return s.opts.Undo.RecordFileCreates(id, files) }, entry)
+		undoRef = s.fileUndoRef(func(id string) error { return s.opts.Undo.RecordWrittenFileCreates(id, created) }, entry)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"files": files, "count": len(files),
