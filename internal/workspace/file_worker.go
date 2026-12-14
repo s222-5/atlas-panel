@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	"github.com/atlas-panel/atlas/internal/filemanager"
 	"github.com/atlas-panel/atlas/internal/models"
@@ -116,9 +117,14 @@ func runFileOperation(manager *filemanager.Manager, home string, op fileOperatio
 	case "rename":
 		err = manager.Rename(op.Path, op.Dest)
 	case "copy":
-		err = manager.Copy(op.Path, op.Dest)
+		var created filemanager.CreatedFile
+		created, err = manager.CopyWithDigest(op.Path, op.Dest)
+		if err == nil {
+			r.CreatedFiles = []filemanager.CreatedFile{created}
+		}
 	case "copy-tree":
-		r.Paths, err = manager.CopyTree(op.Path, op.Dest)
+		r.CreatedFiles, err = manager.CopyTreeWithDigests(op.Path, op.Dest)
+		r.Paths = filemanager.CreatedPaths(r.CreatedFiles)
 	case "delete":
 		r.Capture, err = manager.Delete(op.Path)
 	case "chmod", "chown":
@@ -128,9 +134,14 @@ func runFileOperation(manager *filemanager.Manager, home string, op fileOperatio
 	case "archive":
 		r.Archive, err = manager.ArchiveList(op.Path)
 	case "make-zip":
-		err = manager.CreateZip(op.Dest, op.Names)
+		var created filemanager.CreatedFile
+		created, err = manager.CreateZipWithDigest(op.Dest, op.Names)
+		if err == nil {
+			r.CreatedFiles = []filemanager.CreatedFile{created}
+		}
 	case "extract":
-		r.Paths, err = manager.ExtractMembers(op.Path, op.Dest, op.Names)
+		r.CreatedFiles, err = manager.ExtractMembersWithDigests(op.Path, op.Dest, op.Names)
+		r.Paths = filemanager.CreatedPaths(r.CreatedFiles)
 	case "upload":
 		if len(op.Names) != 2 {
 			return r, filemanager.ErrInvalidPath
@@ -169,7 +180,13 @@ func runFileHistory(manager *filemanager.Manager, home string, op fileOperation,
 		return nil, filemanager.ErrInvalidPath
 	}
 	entry := *op.Undo
-	original, err := manager.Resolve(entry.OriginalPath)
+	resolve := manager.Resolve
+	if entry.Type == models.UndoFileCreate {
+		// A replaced leaf must remain visible to Lstat. Resolving the complete
+		// path would follow a symlink and could delete its target during undo.
+		resolve = func(path string) (string, error) { return resolveCreatedPath(manager, path) }
+	}
+	original, err := resolve(entry.OriginalPath)
 	if err != nil {
 		return nil, err
 	}
@@ -221,6 +238,18 @@ func runFileHistory(manager *filemanager.Manager, home string, op fileOperation,
 	default:
 		return nil, filemanager.ErrInvalidPath
 	}
+}
+
+func resolveCreatedPath(manager *filemanager.Manager, path string) (string, error) {
+	if path == "" || !filepath.IsAbs(path) || strings.ContainsRune(path, 0) {
+		return "", filemanager.ErrInvalidPath
+	}
+	path = filepath.Clean(path)
+	parent, err := manager.Resolve(filepath.Dir(path))
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(parent, filepath.Base(path)), nil
 }
 
 func redoFile(manager *filemanager.Manager, entry *models.UndoEntry, body io.Reader) error {
