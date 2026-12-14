@@ -183,8 +183,25 @@ document.getElementById('root-form')?.addEventListener('submit', async (e) => {
 // --- Global Undo Dialog -----------------------------------------------------
 let undoDialogAudit = '';
 let undoDialogCallback = null;
+let undoDialogOpener = null;
+let undoDialogGeneration = 0;
+let undoDialogBusy = false;
+
+function closeUndoDialog() {
+  const dialog = document.getElementById('undo-modal');
+  if (dialog) dialog.hidden = true;
+  undoDialogGeneration++;
+  undoDialogAudit = '';
+  undoDialogCallback = null;
+  const opener = undoDialogOpener;
+  undoDialogOpener = null;
+  if (opener?.isConnected && !opener.disabled) opener.focus();
+}
 
 window.atlasOpenUndoDialog = async function (auditId, openerBtn, onComplete) {
+  if (undoDialogBusy) return;
+  const generation = ++undoDialogGeneration;
+  undoDialogOpener = openerBtn || document.activeElement;
   undoDialogAudit = auditId;
   undoDialogCallback = onComplete;
   const dialog = document.getElementById('undo-modal');
@@ -200,13 +217,14 @@ window.atlasOpenUndoDialog = async function (auditId, openerBtn, onComplete) {
   if (yesBtn) yesBtn.disabled = true;
   if (descEl) descEl.textContent = t('undo.loading', 'Loading preview…');
   if (dialog) dialog.hidden = false;
+  document.getElementById('undo-no')?.focus();
 
   try {
     const p = await api('/api/undo/preview', {
       method: 'POST',
       body: JSON.stringify({ audit_log_id: auditId }),
     });
-    if (undoDialogAudit !== auditId || dialog?.hidden) return;
+    if (undoDialogGeneration !== generation || dialog?.hidden) return;
     const en = p.undo_entry || {};
     if (descEl) {
       descEl.textContent = format('undo.desc', {
@@ -226,20 +244,59 @@ window.atlasOpenUndoDialog = async function (auditId, openerBtn, onComplete) {
     }
     if (yesBtn) yesBtn.disabled = !!(p.root_required && !rootActive);
   } catch (err) {
-    if (undoDialogAudit !== auditId || dialog?.hidden) return;
-    if (dialog) dialog.hidden = true;
+    if (undoDialogGeneration !== generation || dialog?.hidden) return;
+    closeUndoDialog();
     alert(err.message);
   }
 };
 
 document.getElementById('undo-no')?.addEventListener('click', () => {
-  const dialog = document.getElementById('undo-modal');
-  if (dialog) dialog.hidden = true;
+  if (!undoDialogBusy) closeUndoDialog();
 });
 
+// Keep keyboard focus inside the visible modal, including during preview.
+window.addEventListener('keydown', (e) => {
+  const scrim = document.getElementById('undo-modal');
+  if (!scrim || scrim.hidden) return;
+  const dialog = scrim.querySelector('[role="dialog"]');
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (!undoDialogBusy) closeUndoDialog();
+    return;
+  }
+  if (e.key !== 'Tab') {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+    return;
+  }
+  const controls = [...dialog.querySelectorAll('button:not(:disabled), select:not(:disabled)')]
+    .filter(el => !el.closest('[hidden]'));
+  const first = controls[0], last = controls.at(-1);
+  if (!first) {
+    e.preventDefault();
+    dialog.focus();
+  } else if (!controls.includes(document.activeElement) ||
+      (e.shiftKey && document.activeElement === first) ||
+      (!e.shiftKey && document.activeElement === last)) {
+    e.preventDefault();
+    (e.shiftKey ? last : first).focus();
+  }
+}, true);
+
 document.getElementById('undo-yes')?.addEventListener('click', async (e) => {
-  const btn = e.target;
+  const btn = e.currentTarget;
+  if (undoDialogBusy || btn.disabled) return;
+  undoDialogBusy = true;
+  const cancel = document.getElementById('undo-no');
+  const select = document.getElementById('undo-strategy');
+  const callback = undoDialogCallback;
   btn.disabled = true;
+  if (cancel) cancel.disabled = true;
+  if (select) select.disabled = true;
+  document.querySelector('#undo-modal [role="dialog"]')?.focus();
   const strategy = document.getElementById('undo-strategy')?.value || 'cancel';
   try {
     await api('/api/undo', {
@@ -250,13 +307,17 @@ document.getElementById('undo-yes')?.addEventListener('click', async (e) => {
         force: strategy === 'force',
       }),
     });
-    document.getElementById('undo-modal').hidden = true;
-    if (undoDialogCallback) undoDialogCallback();
+    closeUndoDialog();
+    if (callback) callback();
   } catch (err) {
-    document.getElementById('undo-modal').hidden = true;
+    closeUndoDialog();
     alert(err.message);
+  } finally {
+    undoDialogBusy = false;
+    if (cancel) cancel.disabled = false;
+    if (select) select.disabled = false;
+    btn.disabled = false;
   }
-  btn.disabled = false;
 });
 
 // --- Shell Navigation -------------------------------------------------------

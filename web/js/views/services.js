@@ -1,6 +1,7 @@
 // Services View — systemd unit controls, status, root protection & reversible undo
 import { api } from '../core/api.js';
 import { t, format } from '../core/i18n.js';
+import { serviceStatusTag } from '../core/service-status.js';
 import { canUseRootMode, getState, subscribe } from '../core/state.js';
 
 let lastUndoAuditId = null;
@@ -139,11 +140,6 @@ function renderServiceRow(u, isRoot) {
   const row = document.createElement('div');
   row.className = 'row';
 
-  const isRunning = !!u.active;
-  const statusTag = isRunning
-    ? `<span class="tag ok" style="width: 88px;"><span class="dot"></span>${t('services.running', 'Running')}</span>`
-    : `<span class="tag er" style="width: 88px;"><span class="dot"></span>${t('services.stopped', 'Stopped')}</span>`;
-
   const info = document.createElement('div');
   info.style.flex = '1';
   info.style.minWidth = '200px';
@@ -177,8 +173,7 @@ function renderServiceRow(u, isRoot) {
     actions.appendChild(b);
   }
 
-  row.innerHTML = statusTag;
-  row.append(info, actions);
+  row.append(serviceStatusTag(u), info, actions);
   return row;
 }
 

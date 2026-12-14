@@ -1,8 +1,10 @@
 # Starter issue drafts
 
-These drafts can be copied into GitHub issues. Each describes an observable outcome and a way to verify it.
+These drafts can be copied into GitHub issues. Each describes an observable outcome and a way to verify it. Check [open pull requests](https://github.com/s222-5/atlas-panel/pulls) before starting to avoid duplicating a proposed fix. The batch-undo task touches data safety and needs maintainer coordination.
 
 ## Keep keyboard focus usable in the undo dialog
+
+Proposed fix: [PR #7](https://github.com/s222-5/atlas-panel/pull/7). Review its current status before starting new work.
 
 **Context.** The audit view passes the opening button to the shared undo dialog. The dialog currently shows and hides without using that button to manage focus. [Audit view](../web/js/views/activity.js) · [Shared dialog](../web/js/app.js)
 
@@ -11,6 +13,8 @@ These drafts can be copied into GitHub issues. Each describes an observable outc
 **Verify.** Extend [services-audit.spec.js](../e2e/tests/services-audit.spec.js) and run `cd e2e && npm test -- services-audit.spec.js`.
 
 ## Use local font fallbacks in the embedded UI
+
+Proposed fix: [PR #5](https://github.com/s222-5/atlas-panel/pull/5). Review its current status before starting new work.
 
 **Context.** The embedded HTML requests Google Fonts. Atlas's CSP blocks the stylesheet, and the browser fixture recognizes that specific error. [HTML](../web/index.html) · [CSP](../internal/server/middleware.go) · [Fixture](../e2e/fixture/atlas.js)
 

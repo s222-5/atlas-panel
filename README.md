@@ -32,6 +32,19 @@ Open the VM’s HTTPS address on port `2024`. Use the one-time setup code from t
 
 ## Preview status
 
+Atlas is in early preview. The current milestone is stabilization: reproduce defects, preserve working workflows and verify changes before expanding the feature set. Use a disposable VM for evaluation.
+
 For batch undo of copies and extracted archives, Atlas tracks created paths. It can miss edits made to those files later. Review the affected paths and keep copies of edited files before confirming a batch undo.
 
-To try a workflow or contribute a fix, start with the local development guide or one of the proposed tasks. [Contributing](CONTRIBUTING.md) · [Starter tasks](docs/starter-issues.md) · [Playwright tests](e2e/README.md)
+### Current maintenance priorities
+
+- **File-history integrity:** preserve later edits during undo and verify both local and Linux workspace execution.
+- **Browser regressions:** exercise setup, files, service actions and keyboard access with reproducible tests.
+- **Linux deployment:** verify account isolation, helper permissions, installation and recovery on disposable systems.
+- **Contributor onboarding:** improve reproducible bug reports, documentation and small, reviewable fixes.
+
+## Contribute
+
+Maintained by [s222-5](https://github.com/s222-5). Reproductions, documentation corrections and focused regression tests are useful contributions. Include the commit you tested and the environment you used so another contributor can repeat your result. English and Turkish reports are welcome.
+
+[Contributing guide](CONTRIBUTING.md) · [Starter tasks](docs/starter-issues.md) · [Open issues](https://github.com/s222-5/atlas-panel/issues) · [Playwright tests](e2e/README.md)
