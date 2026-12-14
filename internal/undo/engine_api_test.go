@@ -12,6 +12,7 @@ import (
 
 	"github.com/atlas-panel/atlas/internal/audit"
 	"github.com/atlas-panel/atlas/internal/db"
+	"github.com/atlas-panel/atlas/internal/filemanager"
 	"github.com/atlas-panel/atlas/internal/models"
 )
 
@@ -215,7 +216,7 @@ func TestUndoByAuditLogCascadeOrder(t *testing.T) {
 	// audit1 creates the file; audit2 modifies it. Cascading the create-undo
 	// must first restore the modify (from its backup blob), then delete.
 	al1 := auditEntry(t, log, models.EventFileCreate, testUserID, testUsername)
-	if err := e.RecordFileCreate(al1.ID, path); err != nil {
+	if err := e.RecordWrittenFileCreate(al1.ID, path, fmt.Sprintf("%x", sha256.Sum256([]byte("v1")))); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(path, []byte("v1"), 0o644); err != nil {
@@ -468,7 +469,11 @@ func TestUndoBatchCreate(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := e.RecordFileCreates(event.ID, paths); err != nil {
+	var created []filemanager.CreatedFile
+	for _, path := range paths {
+		created = append(created, filemanager.CreatedFile{Path: path, SHA256: fmt.Sprintf("%x", sha256.Sum256([]byte("file")))})
+	}
+	if err := e.RecordWrittenFileCreates(event.ID, created); err != nil {
 		t.Fatal(err)
 	}
 	done, err := e.UndoByAuditLog(Actor{UserID: testUserID}, event.ID, ResolutionCancel)
