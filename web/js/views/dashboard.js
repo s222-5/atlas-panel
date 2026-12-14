@@ -1,6 +1,7 @@
 // Dashboard View — Modern system overview with live sparklines & quick actions
 import { api } from '../core/api.js';
 import { t, format, getLanguage } from '../core/i18n.js';
+import { serviceStatus, serviceStatusTag } from '../core/service-status.js';
 import { navigate } from '../core/router.js';
 
 const METRICS_POLL_MS = 5000;
@@ -152,19 +153,17 @@ export async function mount(container) {
         list.forEach((u) => {
           const row = document.createElement('div');
           row.className = 'row';
-          const isRunning = !!u.active;
-          const statusTag = isRunning
-            ? `<span class="tag ok" style="width: 88px;"><span class="dot"></span>${t('services.running', 'Running')}</span>`
-            : `<span class="tag er" style="width: 88px;"><span class="dot"></span>${t('services.stopped', 'Stopped')}</span>`;
+          const status = serviceStatus(u);
 
           row.innerHTML = `
-            ${statusTag}
             <div style="flex: 1; min-width: 140px;">
               <div class="mono" style="font-weight: 500;"></div>
               <div class="mu" style="font-size: 13px;"></div>
             </div>
-            <span class="mu mono" style="font-size: 12px;">${isRunning ? 'up' : 'inactive'}</span>
+            <span class="mu mono" style="font-size: 12px;"></span>
           `;
+          row.prepend(serviceStatusTag(u));
+          row.querySelector('span.mu.mono').textContent = status.state;
           row.querySelector('div.mono').textContent = u.name;
           row.querySelector('div.mu').textContent = u.description ||
             (u.enabled ? t('services.enabled', 'enabled') : t('services.disabled', 'disabled'));

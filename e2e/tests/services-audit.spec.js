@@ -243,3 +243,36 @@ test.describe('helper unavailable', () => {
     await get(context.request, '/api/services', 503);
   });
 });
+
+test('dashboard and Services distinguish systemd runtime states', async ({ page, context, atlas }) => {
+  await provision(context, atlas);
+  const cases = [
+    ['active', 'running', 'Running', 'tag ok'],
+    ['inactive', 'dead', 'Stopped', 'tag'],
+    ['failed', 'failed', 'Failed', 'tag er'],
+    ['activating', 'start', 'Starting', 'tag rt'],
+    ['deactivating', 'stop', 'Stopping', 'tag rt'],
+    ['reloading', 'reload', 'Reloading', 'tag rt'],
+    ['active', 'exited', 'Active', 'tag ok'],
+    ['future-state', '', 'Unknown', 'tag'],
+  ];
+  const services = cases.map(([active_state, sub_state], i) => ({
+    name: `atlas-status-${i}.service`, description: 'Status fixture',
+    active_state, sub_state, active: active_state === 'active', enabled: false,
+  }));
+  await page.route('**/api/services', route => route.fulfill({ json: { services } }));
+  await openDashboard(page);
+  for (const [i, [state, , label, className]] of cases.slice(0, 5).entries()) {
+    const row = page.locator('#dash-services-list .row').filter({ hasText: services[i].name });
+    await expect(row.locator('.tag')).toHaveText(label);
+    await expect(row.locator('.tag')).toHaveClass(className);
+    await expect(row.locator('span.mu.mono')).toHaveText(state);
+  }
+  await nav(page, 'Services').click();
+  for (const [i, [, , label, className]] of cases.entries()) {
+    const row = page.locator('#services-list .row').filter({ hasText: services[i].name });
+    await expect(row.locator('.tag')).toHaveText(label);
+    await expect(row.locator('.tag')).toHaveClass(className);
+    await expect(button(row, 'Start')).toBeDisabled();
+  }
+});
