@@ -1,31 +1,27 @@
-# Starter issue drafts
+# Starter tasks
 
-These drafts can be copied into GitHub issues. Each describes an observable outcome and a way to verify it. Check [open pull requests](https://github.com/s222-5/atlas-panel/pulls) before starting to avoid duplicating a proposed fix. The batch-undo task touches data safety and needs maintainer coordination.
+Check [open issues](https://github.com/s222-5/atlas-panel/issues) and [pull requests](https://github.com/s222-5/atlas-panel/pulls) before starting. The previous font, undo-focus and copy-undo defect drafts are addressed by the preparation work in [PR #8](https://github.com/s222-5/atlas-panel/pull/8); do not duplicate them. These are task suggestions, not claims that someone has accepted the work.
 
-## Keep keyboard focus usable in the undo dialog
+## Reproduce the installation guide on a disposable Linux VM
 
-Proposed fix: [PR #7](https://github.com/s222-5/atlas-panel/pull/7). Review its current status before starting new work.
+**Outcome.** A newcomer can follow the existing guide without undocumented assumptions.
 
-**Context.** The audit view passes the opening button to the shared undo dialog. The dialog currently shows and hides without using that button to manage focus. [Audit view](../web/js/views/activity.js) · [Shared dialog](../web/js/app.js)
+**Scope.** Record the commit, distribution, kernel and systemd versions. Follow [KURULUM.md](../KURULUM.md) on a fresh VM; report exact missing prerequisites, commands or confusing output. Propose a small documentation correction supported by that run. Do not use a production server or infer that one successful VM proves all supported systems.
 
-**Acceptance.** A keyboard user who opens the dialog can reach its controls without tabbing through the page behind it. Escape dismisses the dialog while no mutation is in progress. Cancel returns focus to the button that opened it. A Playwright test covers the focus behavior before and after the preview loads.
+**Verification.** Another contributor can repeat the corrected step with the supplied environment details.
 
-**Verify.** Extend [services-audit.spec.js](../e2e/tests/services-audit.spec.js) and run `cd e2e && npm test -- services-audit.spec.js`.
+## Improve a Turkish or English UI message with evidence
 
-## Use local font fallbacks in the embedded UI
+**Outcome.** A specific existing message clearly explains its action or recovery step in both languages.
 
-Proposed fix: [PR #5](https://github.com/s222-5/atlas-panel/pull/5). Review its current status before starting new work.
+**Scope.** Include a screenshot and the route/control that displays the message. Keep existing keys and update both [locale catalogs](../web/locales/). Do not redesign the view or change permissions as part of a wording fix.
 
-**Context.** The embedded HTML requests Google Fonts. Atlas's CSP blocks the stylesheet, and the browser fixture recognizes that specific error. [HTML](../web/index.html) · [CSP](../internal/server/middleware.go) · [Fixture](../e2e/fixture/atlas.js)
+**Verification.** Run `go test ./web`; show the affected view in Turkish and English. Test the actual recovery step if the wording describes one.
 
-**Acceptance.** The app opens without a request to Google Fonts or the corresponding CSP console error. The chosen local font stacks remain legible on the dashboard and file manager at desktop and narrow widths. Remove the fixture exception once the request is gone.
+## Record a reproducible resource baseline
 
-**Verify.** Run `go test ./web` and the dashboard and file manager browser tests with networking handled by the existing fixture.
+**Outcome.** The project has measured data for one stated test environment.
 
-## Protect edited copies during batch undo
+**Scope.** Follow the existing [performance protocol](PERFORMANCE.md) on a disposable Linux VM and publish commands, hardware limits, commit and observations. Separate idle and exercised workloads. Report a surprising result without adding an optimization until it can be reproduced.
 
-**Context.** Copy and archive extraction records group created paths under one audit ID. Their current undo records do not capture the bytes written by the original operation. [File copy handler](../internal/server/files_mutate.go) · [Archive handler](../internal/server/files_transfer.go) · [Undo engine](../internal/undo/undo.go)
-
-**Acceptance.** If one file is edited after a batch copy or extraction, preview reports a conflict. Default undo returns HTTP 409 and preserves every file in the batch. A clean batch can still be undone in one action. Existing path-only undo records can be read after upgrading. Cover preview and execution in the automated tests.
-
-**Verify.** Add a regression to [services-audit.spec.js](../e2e/tests/services-audit.spec.js) and exercise the file worker path on disposable Linux. Use the [undo skill](../.agents/skills/atlas-undo/SKILL.md) to identify both execution paths.
+**Verification.** Raw measurements and the exact scenario are available for another contributor to repeat. Do not generalize one run into a universal performance claim.
