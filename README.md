@@ -34,7 +34,7 @@ Open the VM’s HTTPS address on port `2024`. Use the one-time setup code from t
 
 Atlas is in early preview. The current milestone is stabilization: reproduce defects, preserve working workflows and verify changes before expanding the feature set. Use a disposable VM for evaluation.
 
-For batch undo of copies and extracted archives, Atlas tracks created paths. It can miss edits made to those files later. Review the affected paths and keep copies of edited files before confirming a batch undo.
+New file copies, ZIP creation and archive extraction record the content written by the operation. Default Undo stops if that content has changed. Older create records without a usable content digest also stop with a conflict; they are never treated as proof that deletion is safe. Force is an explicit override. Undo does not replace backups or provide an atomic transaction against concurrent external filesystem changes.
 
 ### Current maintenance priorities
 
@@ -47,4 +47,8 @@ For batch undo of copies and extracted archives, Atlas tracks created paths. It 
 
 Maintained by [s222-5](https://github.com/s222-5). Reproductions, documentation corrections and focused regression tests are useful contributions. Include the commit you tested and the environment you used so another contributor can repeat your result. English and Turkish reports are welcome.
 
-[Contributing guide](CONTRIBUTING.md) · [Starter tasks](docs/starter-issues.md) · [Open issues](https://github.com/s222-5/atlas-panel/issues) · [Playwright tests](e2e/README.md)
+[Contributing guide](CONTRIBUTING.md) · [Starter tasks](docs/starter-issues.md) · [Open issues](https://github.com/s222-5/atlas-panel/issues) · [Verification](docs/VERIFICATION.md) · [Security reporting](SECURITY.md)
+
+## License
+
+Atlas's first-party code is available under the [MIT License](LICENSE). Bundled dependencies retain their own licenses; see [third-party notices](THIRD_PARTY_NOTICES.md).
