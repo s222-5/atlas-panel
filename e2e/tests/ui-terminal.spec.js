@@ -28,7 +28,12 @@ test('dashboard retries metrics after a failed poll', async ({ page, context, at
   const error = page.getByText('Live metrics could not be refreshed. Retrying…', { exact: true });
   await expect(error).toBeVisible();
   await expect(page.locator('#dash-cpu-value')).toHaveText('—');
+  for (const id of ['cpu', 'memory', 'disk', 'network']) {
+    await expect(page.locator(`#dash-${id}-chart polyline`)).toHaveAttribute('points', '');
+  }
+  await expect(page.locator('#dash-disk-mount')).toHaveText('—');
   await expect(page.locator('#dash-cpu-value')).toHaveText(/^\d+%$/, { timeout: 12_000 });
+  await expect(page.locator('#dash-cpu-chart polyline')).toHaveAttribute('points', /^\d+,\d+$/);
   await expect(error).toBeHidden();
 });
 
