@@ -187,6 +187,12 @@ func (m *Manager) FinalizeUpload(dir, name, relPath string, src io.Reader,
 // preserving the relative layout. Symlinks are skipped. Returns the list of
 // created paths (for per-file undo records).
 func (m *Manager) CopyTree(srcPath, dstDir string) ([]string, error) {
+	created, err := m.CopyTreeWithDigests(srcPath, dstDir)
+	return CreatedPaths(created), err
+}
+
+// CopyTreeWithDigests retains a digest for every file written by the copy.
+func (m *Manager) CopyTreeWithDigests(srcPath, dstDir string) ([]CreatedFile, error) {
 	src, err := m.Resolve(srcPath)
 	if err != nil {
 		return nil, err
@@ -201,15 +207,16 @@ func (m *Manager) CopyTree(srcPath, dstDir string) ([]string, error) {
 	}
 	if !fi.IsDir() {
 		target := filepath.Join(dst, filepath.Base(src))
-		if err := m.copyFile(src, target, fi); err != nil {
+		created, err := m.copyFile(src, target, fi)
+		if err != nil {
 			return nil, err
 		}
-		return []string{target}, nil
+		return []CreatedFile{created}, nil
 	}
 	if err := os.MkdirAll(dst, 0o755); err != nil {
 		return nil, err
 	}
-	var created []string
+	var created []CreatedFile
 	var total int64
 	err = filepath.Walk(src, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
@@ -232,16 +239,17 @@ func (m *Manager) CopyTree(srcPath, dstDir string) ([]string, error) {
 		if total+info.Size() > m.limits.MaxCopyBytes {
 			return fmt.Errorf("%w: copy exceeds limit", ErrTooLarge)
 		}
-		if err := m.copyFile(path, target, info); err != nil {
+		file, err := m.copyFile(path, target, info)
+		if err != nil {
 			return err
 		}
 		total += info.Size()
-		created = append(created, target)
+		created = append(created, file)
 		return nil
 	})
 	if err != nil {
-		for _, path := range created {
-			_ = os.Remove(path)
+		for _, file := range created {
+			_ = os.Remove(file.Path)
 		}
 		return nil, err
 	}
@@ -249,24 +257,17 @@ func (m *Manager) CopyTree(srcPath, dstDir string) ([]string, error) {
 }
 
 // copyFile copies a regular file with the given mode.
-func (m *Manager) copyFile(src, dst string, fi os.FileInfo) error {
+func (m *Manager) copyFile(src, dst string, fi os.FileInfo) (CreatedFile, error) {
 	in, err := os.Open(src)
 	if err != nil {
-		return err
+		return CreatedFile{}, err
 	}
 	defer in.Close()
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-		return err
+		return CreatedFile{}, err
 	}
-	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, fi.Mode().Perm())
-	if err != nil {
-		return err
-	}
-	if _, err := io.Copy(out, in); err != nil {
-		out.Close()
-		return err
-	}
-	return out.Close()
+	created, _, err := copyCreatedFile(dst, fi.Mode().Perm(), in)
+	return created, err
 }
 
 // WriteFile is a convenience wrapper writing a byte slice.
