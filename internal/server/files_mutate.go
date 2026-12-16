@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/atlas-panel/atlas/internal/filemanager"
 	"github.com/atlas-panel/atlas/internal/models"
 )
 
@@ -116,13 +117,14 @@ func (s *Server) handleFileCopy(w http.ResponseWriter, r *http.Request) {
 		s.writeFmError(w, err)
 		return
 	}
-	var created []string
+	var created []filemanager.CreatedFile
 	if src.IsDir {
 		// "to" is the destination directory for a folder copy.
-		created, err = s.filesystem(r).CopyTree(req.From, req.To)
+		created, err = s.filesystem(r).CopyTreeWithDigests(req.From, req.To)
 	} else {
-		err = s.filesystem(r).Copy(req.From, req.To)
-		created = []string{req.To}
+		var file filemanager.CreatedFile
+		file, err = s.filesystem(r).CopyWithDigest(req.From, req.To)
+		created = []filemanager.CreatedFile{file}
 	}
 	if err != nil {
 		s.writeFmError(w, err)
@@ -133,7 +135,7 @@ func (s *Server) handleFileCopy(w http.ResponseWriter, r *http.Request) {
 			"count": strconv.Itoa(len(created))})
 	undoRef := ""
 	if len(created) > 0 {
-		undoRef = s.fileUndoRef(func(id string) error { return s.opts.Undo.RecordFileCreates(id, created) }, entry)
+		undoRef = s.fileUndoRef(func(id string) error { return s.opts.Undo.RecordWrittenFileCreates(id, created) }, entry)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"count": len(created), "reversible": undoRef != "",

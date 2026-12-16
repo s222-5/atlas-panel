@@ -32,6 +32,23 @@ VM’nin `2024` portundaki HTTPS adresini aç. İlk yöneticiyi oluşturmak içi
 
 ## Önizleme durumu
 
-Atlas, kopyalanan ve arşivden çıkarılan dosyaları toplu geri alma için yollarıyla takip eder. Bu dosyalarda sonradan yapılan düzenlemeler gözden kaçabilir. Toplu geri almayı onaylamadan önce etkilenen yolları incele ve düzenlediğin dosyaların kopyasını al.
+Atlas erken önizleme aşamasında. Şimdiki hedef kararlılık: hataları yeniden üretmek, çalışan iş akışlarını korumak ve özellikleri genişletmeden önce değişiklikleri doğrulamak. Değerlendirme için gözden çıkarılabilir bir test VM’si kullan.
 
-Bir iş akışını yerelde denemek veya bir düzeltmeye katkıda bulunmak için geliştirme rehberine ve başlangıç görevlerine göz at. [Katkı rehberi](CONTRIBUTING.md) · [Başlangıç görevleri](docs/starter-issues.md) · [Playwright testleri](e2e/README.md)
+Yeni dosya kopyalama, ZIP oluşturma ve arşiv açma işlemleri yazılan içeriğin özetini kaydeder. Varsayılan geri alma, içerik sonradan değişmişse durur. Kullanılabilir içerik özeti olmayan eski oluşturma kayıtları da çakışma verir; bu kayıtlar dosyanın güvenle silinebileceği anlamına gelmez. Zorla uygulama açık bir geçersiz kılma seçimidir. Geri alma, yedeklerin yerine geçmez ve dış süreçlerin eşzamanlı dosya değişikliklerine karşı atomik işlem garantisi sağlamaz.
+
+### Güncel bakım öncelikleri
+
+- **Dosya geçmişinin bütünlüğü:** geri almada sonradan yapılan düzenlemeleri korumak; hem yerel hem Linux çalışma alanı yolunu doğrulamak.
+- **Tarayıcı regresyonları:** kurulum, dosya, servis ve klavye erişimi akışlarını tekrar üretilebilir testlerle denemek.
+- **Linux kurulumu:** hesap yalıtımını, yardımcı süreç izinlerini, kurulum ve kurtarmayı geçici test sistemlerinde doğrulamak.
+- **Katkıya başlamak:** tekrar üretilebilir hata bildirimlerini, belgeleri ve küçük, incelenebilir düzeltmeleri geliştirmek.
+
+## Katkıda bulun
+
+Projenin bakımını [s222-5](https://github.com/s222-5) yürütüyor. Hataları yeniden üretmek, belgeleri düzeltmek ve odaklı regresyon testleri eklemek yararlı katkılardır. Başka bir katkıcının sonucunu tekrarlayabilmesi için denediğin commit’i ve ortamı belirt. İngilizce ve Türkçe bildirimler kabul edilir.
+
+[Katkı rehberi](CONTRIBUTING.md) · [Başlangıç görevleri](docs/starter-issues.md) · [Açık konular](https://github.com/s222-5/atlas-panel/issues) · [Doğrulama](docs/VERIFICATION.md) · [Güvenlik bildirimi](SECURITY.md)
+
+## Lisans
+
+Atlas’ın birinci taraf kodu [MIT lisansı](LICENSE) ile sunulur. Paketlenen bağımlılıkların kendi lisansları geçerlidir; [üçüncü taraf bildirimlerine](THIRD_PARTY_NOTICES.md) bak.

@@ -44,8 +44,8 @@ flowchart LR
 
 ### Undo and filesystem effects
 
-- A write or upload can include a digest of the resulting bytes. The engine can use that digest to identify a later edit. Existing entries can lack it. Copy and extraction entries currently record only paths.
-- Conflict preview guides the user. Execution checks again. Cascades apply newer operations first. The HTTP response can include IDs already completed when a later step conflicts.
+- Writes and uploads carry content evidence. New copy, ZIP creation and extraction operations also hash the bytes being written and carry that digest through the account worker to each undo entry. Legacy create records without usable digest evidence conflict by default. A later re-read is not a substitute for write-time evidence.
+- Conflict preview guides the user. Execution checks again. Worker history keeps the leaf path intact so a replacement symlink is detected. Cascades apply newer operations first. The HTTP response can include IDs already completed when a later step conflicts. External changes between a filesystem check and mutation remain a separate race limitation.
 - The direct filesystem path used by local or fixture runs and the workspace worker both implement history effects. Review both when a behavior depends on file type, path, conflict or redo. [Engine](../internal/undo/undo.go) · [Worker](../internal/workspace/file_worker.go)
 
 ### Browser lifecycle

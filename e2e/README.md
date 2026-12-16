@@ -41,9 +41,9 @@ tüm koşu sekiz dakika ile sınırlıdır.
   Kendinden imzalı TLS yalnız test bağlamında kabul edilir.
 - Tarayıcı dış HTTP isteklerini engeller. Beklenen HTTP hataları senaryoda
   metot, rota ve durum koduyla tanımlanır ve sonuçları doğrulanır. Tanılama
-  beklenmeyen HTTP, ağ ve konsol hatalarını bildirir. Mevcut CSP/yazı tipi
-  olayı, fikstür hesabının yapılandırılmış kök dışındaki ev dizini sorgusu
-  ve Chromium’un indirme navigasyonu istisnası dar kapsamlıdır.
+  beklenmeyen HTTP, ağ ve konsol hatalarını bildirir. Fikstür hesabının
+  yapılandırılmış kök dışındaki ev dizini sorgusu ve Chromium’un indirme
+  navigasyonu istisnası dar kapsamlıdır. Harici yazı tipi istisnası yoktur.
 - Görünür adlar, erişilebilir roller ve etiketler tercih edilir. Etiketsiz
   metrikler ve dosya bölmeleri için mevcut tanımlayıcılar kullanılır.
   Ekran görüntüleri tanılama içindir. Görsel referans karşılaştırması yoktur.
@@ -57,12 +57,10 @@ tüm koşu sekiz dakika ile sınırlıdır.
 | Kontrol paneli | Gerçek CPU/RAM/ağ gösterimi, helper yokken servis hatası, geçici metrik arızasında uyarı ve toparlanma, hızlı gezinme | Uzun kesintiler, grafik ayrıntıları ve donanım çeşitleri kapsam dışı. |
 | Dosyalar | Dizin ve dosya oluşturma, gezinme, düzenleme/kaydetme, yeniden adlandırma, arama, kopyalama, taşıma, çift panel, yükleme ve indirmede bayt eşitliği, çöpe taşıma ve hem geri alma hem de çöp kutusu arayüzünden geri yükleme | Arşivler, medya, izin/sahip, büyük dosya ve kesinti sonrası aktarım, çoklu seçim, sürükle-bırak ve çift paneller arası doğrudan kısayollar kapsam dışı. |
 | Terminal | xterm, taklit WebSocket bağlantısı, boyut ve tuş çerçevesi, kopma, tekrar bağlanma ve gezinirken soketi kapatma | Gerçek WebSocket yükseltmesi, PTY temizliği, PTY audit ve Linux kabuğu için ayrı bir izole ortam gerekir. |
-| Servisler | İmzalı IPC ile sentetik birimi listeleme, başlatma, durdurma, yeniden başlatma, etkinleştirme ve devre dışı bırakma, undo/redo ile durum değişimi, root yokken ret, helper yokken 503 ve UI hatası | Gerçek systemd ve Linux servis birimlerinin dağıtımı kapsam dışı. |
+| Servisler | İmzalı IPC ile sentetik birimi listeleme, başlatma, durdurma, yeniden başlatma, etkinleştirme ve devre dışı bırakma, undo/redo ile durum değişimi, root yokken ret, helper yokken 503 ve UI hatası | Aktif, pasif, başarısız ve geçiş durumlarının iki görünümdeki sunumu da test edilir. Gerçek systemd ve Linux servis birimlerinin dağıtımı kapsam dışı. |
 | Denetim / undo | Kullanıcı atfı ve görünürlük, başka hesabın işlemi üzerinde ret, arayüzden önizleme, geri alma ve yineleme, yazma sonrasında çakışmasız önizleme, sonraki yazmayla çakışma ve 409’da içeriğin korunması, bir klasör kopyasındaki iki dosyanın önizlemede listelenmesi ve tek onayla geri alınması | Cascade, force, onay kuyruğu ve sistem olayları tarayıcı kapsamı dışında. |
-| Arayüz | Masaüstü ve 390 px dar görünümde gezinme, yapılandırılmış klasör kökünde başlayan yol çubuğu, diyaloglar, açık/koyu tema, Türkçe/İngilizce ile `html[lang]` ve tercih kalıcılığı, konsol ve ağ hataları | Diğer tarayıcılar, fiziksel dokunmatik cihazlar, klavye/ekran okuyucu ve görsel regresyon kapsam dışı. |
+| Arayüz | Masaüstü ve 390 px dar görünümde gezinme, yapılandırılmış klasör kökünde başlayan yol çubuğu, diyaloglar, açık/koyu tema, Türkçe/İngilizce ile `html[lang]` ve tercih kalıcılığı, konsol ve ağ hataları | Undo diyalogunda Tab/Shift+Tab, Escape ve odağın açıcıya dönmesi test edilir. Diğer tarayıcılar, fiziksel dokunmatik cihazlar, tam klavye/ekran okuyucu taraması ve görsel regresyon kapsam dışı. |
 
-## Önceden mevcut bulgular
+## CI ve doğrulama sınırı
 
-| Bulgu | Kanıt ve etkisi |
-| --- | --- |
-| Harici yazı tipi CSP tarafından engelleniyor | [Gömülü HTML](../web/index.html) Google Fonts CSS ister. [CSP](../internal/server/middleware.go) bu kaynağa izin vermez. Chromium isteği CSP hatasıyla bildirdi. Bu istek tanılamada bilinen olay olarak ele alınır. |
+[Atlas CI](../.github/workflows/ci.yml), Go doğrulamasından ayrı bir Browser regressions işiyle bu senaryoları çalıştırır. Kesin sonucu test edilen commit’in Actions koşusundan okuyun. `npm test -- --list` yalnız test keşfini doğrular; tarayıcı senaryolarının geçtiğini göstermez. Unix soketi veya loopback dinleme izni olmayan bir ortamda fikstür çalışmaz; bu kısıtı kaldırmak için üretim kodunu veya testleri zayıflatmayın. Gerçek Linux kurulum kabulü için [doğrulama kılavuzunu](../docs/VERIFICATION.md) kullanın.

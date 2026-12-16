@@ -135,7 +135,7 @@ Varsayılan sınırlar önizleme 64 KiB, tam düzenleme 4 MiB, undo için yakala
 
 ### Undo, redo ve onay
 
-[undo](internal/undo/undo.go) mutasyondan önceki durumu ve gerekirse dosya içeriğini yakalar. Audit kaydı yazıldıktan sonra ona bağlı bir veya daha fazla undo kaydı oluşturulur. Klasör kopyalama ve arşiv açma, oluşturulan dosyaları tek bir audit kimliğine bağlar. Önizleme bu yolları `affected_paths` altında listeler. Bu tür kayıtların tuttuğu yollar, sonradan değişen dosya içeriğini doğrulamak için yeterli değildir. UI, varsa yanıtın `reversible`, `undo_id` ve `audit_id` alanlarından geri alma sunar. Bazı işlemler veya büyük dosyalar için undo verisi tutulmaz.
+[undo](internal/undo/undo.go) mutasyondan önceki durumu ve gerekirse dosya içeriğini yakalar. Audit kaydı yazıldıktan sonra ona bağlı bir veya daha fazla undo kaydı oluşturulur. Klasör kopyalama ve arşiv açma, oluşturulan dosyaları tek bir audit kimliğine bağlar. Önizleme bu yolları `affected_paths` altında listeler. Yeni kopyalama, ZIP oluşturma ve arşiv açma kayıtları, yazılan byte akışından üretilen SHA-256 özetini taşır. Varsayılan geri alma, değişen içerikte veya doğrulanabilir içerik özeti olmayan eski oluşturma kaydında çakışmayla durur. Worker, yaprak sembolik bağlantısını hedefe dönüştürmeden denetler. Önizleme sonrası yürütmede tekrar denetim yapılır; dış süreçlerin eşzamanlı değişikliklerine karşı atomik dosya sistemi işlemi garantisi yoktur. UI, varsa yanıtın `reversible`, `undo_id` ve `audit_id` alanlarından geri alma sunar. Bazı işlemler veya büyük dosyalar için undo verisi tutulmaz.
 
 - Doğrudan önizleme/undo/redo sözleşmesinde `audit_log_id` kullanılır. Motor, işlemin sahibi veya süper kullanıcı için erişim verir. Servis toggle türünün ters işlemi ayrıca root modu ister.
 - Undo varsayılan olarak çakışmada durur. `cascade` sonraki bağımlı işlemleri önce geri alır. `force` çakışmaya rağmen uygular. Doğrudan undo isteklerinde `cascade` ve `force` boolean, talep onayında `strategy` metindir. Çakışma HTTP 409 ile döner. Adımların bir kısmı uygulanmışsa `undone_ids` tamamlanan adımları içerir.
@@ -149,7 +149,7 @@ Varsayılan sınırlar önizleme 64 KiB, tam düzenleme 4 MiB, undo için yakala
 | Görünüm | Temel davranış |
 | --- | --- |
 | [auth.js](web/js/views/auth.js) | İlk kurulum, giriş formu, TOTP alanı |
-| [dashboard.js](web/js/views/dashboard.js) | CPU/RAM/disk/ağ, servisler ve son audit kayıtları. Beş saniyede bir metrik örneği alır. Küçük grafikler sabit örnek dizileriyle başlar, canlı veri bunların yerini alır. Hızlı eylemler ilgili ekrana yönlendirir. |
+| [dashboard.js](web/js/views/dashboard.js) | CPU/RAM/disk/ağ, servisler ve son audit kayıtları. Beş saniyede bir metrik örneği alır. Küçük grafikler yalnız başarıyla alınmış gerçek örneklerle dolar; eksik veya başarısız örnekler sıfır ölçüm olarak eklenmez. Hızlı eylemler ilgili ekrana yönlendirir. |
 | [files.js](web/js/views/files.js) | Kök seçici, ağaç, liste/ızgara, çift panel, sağ tık ve mobil işlem menüsü, sekmeli CodeMirror, medya, arşiv ve transfer kuyruğu |
 | [terminal.js](web/js/views/terminal.js) | xterm.js, boyut uyarlama, bağlantı durumu, yeniden bağlanma ve mobil tuşlar |
 | [services.js](web/js/views/services.js) | Hizmet listesi ve filtreler, root durumu, servis işlemleri ve undo bildirimi |
@@ -162,7 +162,7 @@ Varsayılan sınırlar önizleme 64 KiB, tam düzenleme 4 MiB, undo için yakala
 - CSS renkleri `--bg` sayfa, `--sb` yan panel, `--sf` ve `--sf2` yüzey, `--tx` ve `--mu` metin, `--ac` ve `--on` vurgu, `--ok`/`--er`/`--rt` başarı/hata/root, `--tmb` ve `--tmt` terminal olarak tanımlar. Tema sınıfı HTML içindeki erken betikle uygulanır. Düzenleyici `Compartment` ile temayı değiştirir ve açık sekmenin metnini korur.
 - [i18n.js](web/js/core/i18n.js) `atlas-lang` veya tarayıcı dilini kullanır. Yeni metni hem [en.json](web/locales/en.json) hem [tr.json](web/locales/tr.json) içine yaz. HTML'de `data-i18n`, JS'de `t()` ve parametreli `format()` kullanılır.
 - Dosya görünümü `atlas-files-view-mode`, `atlas-tree-visible` ve `atlas-file-favorites` anahtarlarını kullanır. Kalıcı kullanıcı tercihleri tarayıcıya özeldir.
-- Tarayıcı bağımlılıkları [vendor manifest](web/vendor/MANIFEST.json) ve [import map](web/vendor/import-map.json) ile izlenir. Üretimde npm bundler ve CDN'den çalışma anında JS yüklemesi gerekmez. HTML'deki Google Fonts bağlantısı aynı origin CSP'ye takılır ve arayüz sistem yazı tipi yedeklerini kullanabilir. Bağımlılık yenileme adımları [vendor-prepare.md](docs/vendor-prepare.md) içindedir.
+- Tarayıcı bağımlılıkları [vendor manifest](web/vendor/MANIFEST.json) ve [import map](web/vendor/import-map.json) ile izlenir. Üretimde npm bundler ve CDN'den çalışma anında JS yüklemesi gerekmez. Arayüz yerel sistem yazı tipi yığınlarını kullanır; Google Fonts isteği yoktur. Bağımlılık yenileme adımları [vendor-prepare.md](docs/vendor-prepare.md) içindedir.
 
 ## 8. Doğrulama ve ilk çalıştırma
 

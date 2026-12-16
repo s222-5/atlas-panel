@@ -64,3 +64,30 @@ jobs:
         env:
           CGO_ENABLED: '0'
         run: go build ./...
+
+  browser:
+    name: Browser regressions
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - name: Install locked browser test dependencies
+        working-directory: e2e
+        run: npm ci --ignore-scripts
+      - name: Install test Chromium
+        working-directory: e2e
+        run: npx --no-install playwright install --with-deps --only-shell chromium
+      - name: Run isolated browser regressions
+        working-directory: e2e
+        run: npm test

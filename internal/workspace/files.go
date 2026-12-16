@@ -45,22 +45,23 @@ type fileOperation struct {
 }
 
 type fileResult struct {
-	Error    string
-	Code     string
-	Entries  []filemanager.Entry
-	Tree     []*filemanager.TreeNode
-	Archive  []filemanager.ArchiveEntry
-	Entry    filemanager.Entry
-	Capture  *filemanager.Capture
-	Conflict *undo.Conflict
-	Data     []byte
-	Paths    []string
-	Path     string
-	Count    int
-	Size     int64
-	Partial  bool
-	Created  bool
-	Skipped  bool
+	Error        string
+	Code         string
+	Entries      []filemanager.Entry
+	Tree         []*filemanager.TreeNode
+	Archive      []filemanager.ArchiveEntry
+	Entry        filemanager.Entry
+	Capture      *filemanager.Capture
+	Conflict     *undo.Conflict
+	Data         []byte
+	Paths        []string
+	CreatedFiles []filemanager.CreatedFile
+	Path         string
+	Count        int
+	Size         int64
+	Partial      bool
+	Created      bool
+	Skipped      bool
 }
 
 type Files struct {
@@ -360,9 +361,19 @@ func (f *Files) Copy(path, dest string) error {
 	return err
 }
 
+func (f *Files) CopyWithDigest(path, dest string) (filemanager.CreatedFile, error) {
+	r, err := f.call(fileOperation{Kind: "copy", Path: path, Dest: dest}, nil)
+	return createdFileResult(r, err)
+}
+
 func (f *Files) CopyTree(path, dest string) ([]string, error) {
 	r, err := f.call(fileOperation{Kind: "copy-tree", Path: path, Dest: dest}, nil)
 	return r.Paths, err
+}
+
+func (f *Files) CopyTreeWithDigests(path, dest string) ([]filemanager.CreatedFile, error) {
+	r, err := f.call(fileOperation{Kind: "copy-tree", Path: path, Dest: dest}, nil)
+	return r.CreatedFiles, err
 }
 
 func (f *Files) Delete(path string) (*filemanager.Capture, error) {
@@ -395,7 +406,27 @@ func (f *Files) CreateZip(dest string, paths []string) error {
 	return err
 }
 
+func (f *Files) CreateZipWithDigest(dest string, paths []string) (filemanager.CreatedFile, error) {
+	r, err := f.call(fileOperation{Kind: "make-zip", Dest: dest, Names: paths}, nil)
+	return createdFileResult(r, err)
+}
+
 func (f *Files) ExtractMembers(path, dest string, names []string) ([]string, error) {
 	r, err := f.call(fileOperation{Kind: "extract", Path: path, Dest: dest, Names: names}, nil)
 	return r.Paths, err
+}
+
+func (f *Files) ExtractMembersWithDigests(path, dest string, names []string) ([]filemanager.CreatedFile, error) {
+	r, err := f.call(fileOperation{Kind: "extract", Path: path, Dest: dest, Names: names}, nil)
+	return r.CreatedFiles, err
+}
+
+func createdFileResult(result fileResult, err error) (filemanager.CreatedFile, error) {
+	if err != nil {
+		return filemanager.CreatedFile{}, err
+	}
+	if len(result.CreatedFiles) != 1 {
+		return filemanager.CreatedFile{}, errors.New("workspace created-file result is missing")
+	}
+	return result.CreatedFiles[0], nil
 }

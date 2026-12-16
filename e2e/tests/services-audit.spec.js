@@ -243,3 +243,79 @@ test.describe('helper unavailable', () => {
     await get(context.request, '/api/services', 503);
   });
 });
+
+test('dashboard and Services distinguish systemd runtime states', async ({ page, context, atlas }) => {
+  await provision(context, atlas);
+  const cases = [
+    ['active', 'running', 'Running', 'tag ok'],
+    ['inactive', 'dead', 'Stopped', 'tag'],
+    ['failed', 'failed', 'Failed', 'tag er'],
+    ['activating', 'start', 'Starting', 'tag rt'],
+    ['deactivating', 'stop', 'Stopping', 'tag rt'],
+    ['reloading', 'reload', 'Reloading', 'tag rt'],
+    ['active', 'exited', 'Active', 'tag ok'],
+    ['future-state', '', 'Unknown', 'tag'],
+  ];
+  const services = cases.map(([active_state, sub_state], i) => ({
+    name: `atlas-status-${i}.service`, description: 'Status fixture',
+    active_state, sub_state, active: active_state === 'active', enabled: false,
+  }));
+  await page.route('**/api/services', route => route.fulfill({ json: { services } }));
+  await openDashboard(page);
+  for (const [i, [state, , label, className]] of cases.slice(0, 5).entries()) {
+    const row = page.locator('#dash-services-list .row').filter({ hasText: services[i].name });
+    await expect(row.locator('.tag')).toHaveText(label);
+    await expect(row.locator('.tag')).toHaveClass(className);
+    await expect(row.locator('span.mu.mono')).toHaveText(state);
+  }
+  await nav(page, 'Services').click();
+  for (const [i, [, , label, className]] of cases.entries()) {
+    const row = page.locator('#services-list .row').filter({ hasText: services[i].name });
+    await expect(row.locator('.tag')).toHaveText(label);
+    await expect(row.locator('.tag')).toHaveClass(className);
+    await expect(button(row, 'Start')).toBeDisabled();
+  }
+});
+
+test('undo dialog traps keyboard focus during preview and restores the opener', async ({ page, context, atlas }) => {
+  await provision(context, atlas);
+  const path = join(atlas.files, 'source', 'sample.txt');
+  const change = await post(context, '/api/files/write', { path, content: 'focus fixture' });
+  await openDashboard(page);
+  await nav(page, 'Audit log').click();
+  const opener = button(page.getByRole('row').filter({
+    has: page.locator(`[data-audit-id="${change.audit_id}"]`),
+  }), 'Undo');
+  let release;
+  const paused = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/undo/preview', async route => {
+    await paused;
+    await route.continue();
+  }, { times: 1 });
+  const dialog = page.getByRole('dialog', { name: 'Undo action' });
+  const cancel = button(dialog, 'Cancel');
+  const confirm = button(dialog, 'Undo');
+  try {
+    await opener.click();
+    await expect(cancel).toBeFocused();
+    await expect(confirm).toBeDisabled();
+    await page.keyboard.press('Tab');
+    await expect(cancel).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(cancel).toBeFocused();
+  } finally {
+    release();
+  }
+  await expect(confirm).toBeEnabled();
+  await page.keyboard.press('Shift+Tab');
+  await expect(confirm).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(opener).toBeFocused();
+  await opener.click();
+  await cancel.click();
+  await expect(dialog).toBeHidden();
+  await expect(opener).toBeFocused();
+});

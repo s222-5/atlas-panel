@@ -78,7 +78,6 @@ export const test = base.extend({
     const expected = new Set();
     const expectedConsoleURLs = new Set();
     const consoleErrors = [];
-    const isFonts = url => url.origin === 'https://fonts.googleapis.com' && url.pathname === '/css2';
 
     await context.route('**/*', route => {
       const url = new URL(route.request().url());
@@ -98,7 +97,6 @@ export const test = base.extend({
     context.on('requestfailed', request => {
       const url = new URL(request.url());
       const error = request.failure()?.errorText;
-      if (isFonts(url) && ['csp', 'net::ERR_BLOCKED_BY_CLIENT'].includes(error)) return;
       // Chromium reports an attachment navigation as aborted after handing it to the download manager.
       if (url.origin === baseURL && url.pathname === '/api/files/download' &&
           request.isNavigationRequest() && error === 'net::ERR_ABORTED') return;
@@ -118,10 +116,6 @@ export const test = base.extend({
     for (const { text, url } of consoleErrors) {
       const status = /^Failed to load resource: the server responded with a status of (\d{3})\b/.exec(text)?.[1];
       if (status && expectedConsoleURLs.has(`${url} ${status}`)) continue;
-      // The embedded UI references one third-party stylesheet forbidden by its existing CSP.
-      const fontURL = text.match(/https:\/\/fonts\.googleapis\.com\/css2\?[^'\s]+/)?.[0];
-      if (fontURL && text.includes('style-src') && text.includes('Content Security Policy')) continue;
-      if (url && isFonts(new URL(url)) && text === 'Failed to load resource: net::ERR_BLOCKED_BY_CLIENT') continue;
       problems.push(`Browser console: ${text}`);
     }
     if (problems.length) {

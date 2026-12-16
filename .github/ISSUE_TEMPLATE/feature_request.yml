@@ -1,0 +1,35 @@
+name: Feature request
+description: Describe a user problem or an improvement for maintainer review.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Atlas is currently focused on stabilization. Confirmed defects and reproducible
+        tests take priority. A feature request is a proposal, not scheduled work.
+        English and Turkish requests are welcome. Check existing issues and pull requests first.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you trying to solve?
+      description: Describe the workflow, who needs it and what is difficult today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed improvement
+      description: Describe the smallest change that would help. Mention any effect on permissions, stored data or deployment.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: How would we know it works?
+      description: Give an observable outcome or an example that could become a test.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Optional. Describe existing workflows or other approaches you tried.

@@ -14,8 +14,15 @@ import (
 // ExtractMembers unpacks only the given members of an archive into destDir and
 // returns the created file paths. An empty member list extracts everything.
 func (m *Manager) ExtractMembers(archivePath, destDir string, members []string) ([]string, error) {
+	created, err := m.ExtractMembersWithDigests(archivePath, destDir, members)
+	return CreatedPaths(created), err
+}
+
+// ExtractMembersWithDigests retains a digest for every file written during
+// extraction. An empty member list extracts everything.
+func (m *Manager) ExtractMembersWithDigests(archivePath, destDir string, members []string) ([]CreatedFile, error) {
 	if len(members) == 0 {
-		return m.Extract(archivePath, destDir)
+		return m.extractWithDigests(archivePath, destDir)
 	}
 	wanted := make(map[string]bool, len(members))
 	for _, mem := range members {
@@ -46,13 +53,13 @@ func (m *Manager) ExtractMembers(archivePath, destDir string, members []string) 
 }
 
 // extractZipMembers unpacks the selected zip members.
-func (m *Manager) extractZipMembers(src, dst string, wanted map[string]bool) ([]string, error) {
+func (m *Manager) extractZipMembers(src, dst string, wanted map[string]bool) ([]CreatedFile, error) {
 	zr, err := zip.OpenReader(src)
 	if err != nil {
 		return nil, err
 	}
 	defer zr.Close()
-	var created []string
+	var created []CreatedFile
 	var total int64
 	for _, f := range zr.File {
 		if f.Flags&0x1 != 0 {
@@ -92,27 +99,19 @@ func (m *Manager) extractZipMembers(src, dst string, wanted map[string]bool) ([]
 			rc.Close()
 			return nil, err
 		}
-		out, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-		if err != nil {
-			rc.Close()
-			return nil, err
-		}
-		n, err := io.Copy(out, io.LimitReader(rc, m.limits.MaxArchiveBytes-total))
+		file, n, err := copyCreatedFile(target, 0o644, io.LimitReader(rc, m.limits.MaxArchiveBytes-total))
 		rc.Close()
-		if cerr := out.Close(); err == nil {
-			err = cerr
-		}
 		if err != nil {
 			return nil, err
 		}
 		total += n
-		created = append(created, target)
+		created = append(created, file)
 	}
 	return created, nil
 }
 
 // extractTarMembers unpacks the selected tar members.
-func (m *Manager) extractTarMembers(src, dst string, wanted map[string]bool) ([]string, error) {
+func (m *Manager) extractTarMembers(src, dst string, wanted map[string]bool) ([]CreatedFile, error) {
 	f, err := os.Open(src)
 	if err != nil {
 		return nil, err
@@ -128,7 +127,7 @@ func (m *Manager) extractTarMembers(src, dst string, wanted map[string]bool) ([]
 		r = gz
 	}
 	tr := tar.NewReader(r)
-	var created []string
+	var created []CreatedFile
 	var total int64
 	for {
 		hdr, err := tr.Next()
@@ -164,19 +163,12 @@ func (m *Manager) extractTarMembers(src, dst string, wanted map[string]bool) ([]
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 			return nil, err
 		}
-		out, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-		if err != nil {
-			return nil, err
-		}
-		n, err := io.Copy(out, io.LimitReader(tr, m.limits.MaxArchiveBytes-total))
-		if cerr := out.Close(); err == nil {
-			err = cerr
-		}
+		file, n, err := copyCreatedFile(target, 0o644, io.LimitReader(tr, m.limits.MaxArchiveBytes-total))
 		if err != nil {
 			return nil, err
 		}
 		total += n
-		created = append(created, target)
+		created = append(created, file)
 	}
 	return created, nil
 }
@@ -186,6 +178,11 @@ func (m *Manager) extractTarMembers(src, dst string, wanted map[string]bool) ([]
 // depth, file count and uncompressed size are all enforced (§8.2/§12).
 // Encrypted archives return ErrEncrypted (the stdlib cannot decrypt).
 func (m *Manager) Extract(archivePath, destDir string) ([]string, error) {
+	created, err := m.extractWithDigests(archivePath, destDir)
+	return CreatedPaths(created), err
+}
+
+func (m *Manager) extractWithDigests(archivePath, destDir string) ([]CreatedFile, error) {
 	src, err := m.Resolve(archivePath)
 	if err != nil {
 		return nil, err
@@ -206,13 +203,13 @@ func (m *Manager) Extract(archivePath, destDir string) ([]string, error) {
 	return nil, fmt.Errorf("%w: unsupported archive format", ErrInvalidPath)
 }
 
-func (m *Manager) extractZip(src, dst string) ([]string, error) {
+func (m *Manager) extractZip(src, dst string) ([]CreatedFile, error) {
 	zr, err := zip.OpenReader(src)
 	if err != nil {
 		return nil, err
 	}
 	defer zr.Close()
-	var created []string
+	var created []CreatedFile
 	var total int64
 	for _, f := range zr.File {
 		if f.Flags&0x1 != 0 {
@@ -249,26 +246,18 @@ func (m *Manager) extractZip(src, dst string) ([]string, error) {
 			rc.Close()
 			return nil, err
 		}
-		out, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-		if err != nil {
-			rc.Close()
-			return nil, err
-		}
-		n, err := io.Copy(out, io.LimitReader(rc, m.limits.MaxArchiveBytes-total))
+		file, n, err := copyCreatedFile(target, 0o644, io.LimitReader(rc, m.limits.MaxArchiveBytes-total))
 		rc.Close()
-		if cerr := out.Close(); err == nil {
-			err = cerr
-		}
 		if err != nil {
 			return nil, err
 		}
 		total += n
-		created = append(created, target)
+		created = append(created, file)
 	}
 	return created, nil
 }
 
-func (m *Manager) extractTar(src, dst string) ([]string, error) {
+func (m *Manager) extractTar(src, dst string) ([]CreatedFile, error) {
 	f, err := os.Open(src)
 	if err != nil {
 		return nil, err
@@ -284,7 +273,7 @@ func (m *Manager) extractTar(src, dst string) ([]string, error) {
 		r = gz
 	}
 	tr := tar.NewReader(r)
-	var created []string
+	var created []CreatedFile
 	var total int64
 	for {
 		hdr, err := tr.Next()
@@ -325,19 +314,12 @@ func (m *Manager) extractTar(src, dst string) ([]string, error) {
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 			return nil, err
 		}
-		out, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-		if err != nil {
-			return nil, err
-		}
-		n, err := io.Copy(out, io.LimitReader(tr, m.limits.MaxArchiveBytes-total))
-		if cerr := out.Close(); err == nil {
-			err = cerr
-		}
+		file, n, err := copyCreatedFile(target, 0o644, io.LimitReader(tr, m.limits.MaxArchiveBytes-total))
 		if err != nil {
 			return nil, err
 		}
 		total += n
-		created = append(created, target)
+		created = append(created, file)
 	}
 	return created, nil
 }

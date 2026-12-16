@@ -24,7 +24,6 @@
   </script>
   <title>Atlas</title>
   <link rel="stylesheet" href="/css/style.css">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap">
   <link rel="stylesheet" href="/vendor/xterm/xterm.css">
   <!-- Import map for vendored ESM libraries (kept in sync with web/vendor/import-map.json). -->
   <script type="importmap">
@@ -213,7 +212,7 @@
 
   <!-- Global Undo Confirmation Dialog -->
   <div id="undo-modal" class="scrim" hidden>
-    <div class="md" role="dialog" aria-label="Undo action">
+    <div class="md" role="dialog" aria-label="Undo action" aria-modal="true" tabindex="-1">
       <h2 data-i18n="undo.confirmTitle">Undo this action?</h2>
       <p id="undo-desc" class="mono mu" style="font-size:13px"></p>
       <p id="undo-conflict" class="error" hidden></p>

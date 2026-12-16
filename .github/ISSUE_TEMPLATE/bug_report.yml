@@ -1,0 +1,50 @@
+name: Bug report
+description: Report a reproducible, non-sensitive defect in Atlas Panel.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Atlas is an early preview. Check existing issues and pull requests before reporting.
+        English and Turkish reports are welcome. Use temporary data, and remove credentials,
+        private keys, setup codes and identifying server details from attachments.
+        Do not post security-sensitive reports or confidential data in public issues.
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Include the Atlas commit or version, OS/kernel, architecture and installation method. For UI defects, include the browser and version.
+      placeholder: |
+        Atlas commit:
+        OS / kernel / architecture:
+        Installation method:
+        Browser (if relevant):
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Give the smallest reproducible example using temporary files or a disposable VM. Include relevant account role and root-mode state.
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and actual behavior
+      description: What should have happened, and what happened instead? Include the visible error or response status when available.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Relevant logs or screenshots
+      description: Optional. Redact sensitive details. Include text logs where possible so they can be searched.
+  - type: textarea
+    id: regression
+    attributes:
+      label: Earlier working revision or workaround
+      description: Optional. If this worked before, give the last known working commit. Describe any temporary workaround you verified.
