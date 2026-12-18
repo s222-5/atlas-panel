@@ -6,6 +6,7 @@ import { canUseRootMode, getState, subscribe } from '../core/state.js';
 
 let lastUndoAuditId = null;
 let unsubscribeState = null;
+const pendingLists = new WeakMap();
 
 export async function mount(container) {
   const canUseRoot = canUseRootMode();
@@ -51,7 +52,7 @@ export async function mount(container) {
   `;
 
   // Bind Header Controls
-  container.querySelector('#services-refresh')?.addEventListener('click', () => loadServices(container));
+  container.querySelector('#services-refresh')?.addEventListener('click', () => loadServices(container, true));
   container.querySelector('#services-btn-root')?.addEventListener('click', () => {
     document.getElementById('root-modal').hidden = false;
   });
@@ -114,13 +115,19 @@ function showError(container, msg) {
   }
 }
 
-async function loadServices(container) {
+async function loadServices(container, manualRefresh = false) {
   const box = container.querySelector('#services-list');
   if (!box) return;
+  // Only repeated refresh clicks can share work. A mutation always starts
+  // a new request and supersedes any pre-mutation response.
+  if (manualRefresh && pendingLists.has(box)) return;
+  const request = Symbol();
+  pendingLists.set(box, request);
   showError(container, '');
 
   try {
     const data = await api('/api/services');
+    if (pendingLists.get(box) !== request || !box.isConnected) return;
     const list = Array.isArray(data.services) ? data.services : [];
     if (!list.length) {
       box.innerHTML = `<div class="mu" style="font-size: 13px; padding: 16px 20px;">${t('services.empty', 'No services found.')}</div>`;
@@ -132,7 +139,9 @@ async function loadServices(container) {
       box.appendChild(renderServiceRow(u, isRoot));
     }
   } catch (err) {
-    showError(container, err.message);
+    if (pendingLists.get(box) === request && box.isConnected) showError(container, err.message);
+  } finally {
+    if (pendingLists.get(box) === request) pendingLists.delete(box);
   }
 }
 

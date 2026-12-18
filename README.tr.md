@@ -1,8 +1,10 @@
 # Atlas Panel
 
-**Linux sunucunu tarayıcıdan yönet. Neyin değiştiğini gör. Desteklenen işlemleri geri al.**
+**Linux sunucunun tamamı tek bir sade panelde.**
 
-Atlas Panel, tek bir Linux sunucusu için kendi sunucunda çalıştırabileceğin bir yönetim paneli. Sistem durumunu izle, systemd servislerini yönet, dosyaları düzenle ve aynı arayüzden terminal aç. Bir değişikliği geri alman gerektiğinde denetim kaydında işlemi kimin yaptığını ve geri almanın neleri etkileyeceğini görebilirsin.
+Tarayıcından servisleri yönet, dosyalara göz at, kaynak kullanımını izle, terminali aç ve desteklenen değişiklikleri geri al.
+
+Açık kaynak · Kendi sunucunda çalışır · Tek çalıştırılabilir dosya · [MIT](LICENSE)
 
 [22 saniyelik demoyu izle](docs/media/atlas-demo-tr.mp4?raw=true) · [Linux VM’de dene](#atlası-dene) · [English](README.md)
 
@@ -20,15 +22,17 @@ Atlas, Go uygulamasını, SQLite’ı ve web arayüzünü tek bir çalıştırı
 
 ## Atlas’ı dene
 
-systemd kullanan bir Linux test VM’si kullan. Depo kökünden derlemek için **Go 1.26 veya üzeri**, Linux dosya çalışma alanları için **Landlock ABI 3 veya üzeri** gerekir.
+systemd kullanan bir Linux test VM’si kullan. Depo kökünden derlemek için **Go 1.26.12 veya üzeri**, Linux dosya çalışma alanları için **Landlock ABI 3 veya üzeri** gerekir.
 
 ```sh
 scripts/build.sh
 sudo scripts/install.sh
-sudo journalctl -u atlas-panel -n 50 --no-pager
+sudo cat /run/atlas-panel-setup/setup.token
 ```
 
-VM’nin `2024` portundaki HTTPS adresini aç. İlk yöneticiyi oluşturmak için panel günlüğündeki tek kullanımlık kurulum kodunu gir. Atlas varsayılan olarak kendinden imzalı bir sertifika üretir. Panele özel ağ veya VPN üzerinden eriş. [Kurulum ve hesap kurtarma](KURULUM.md) · [Örnek yapılandırma](config.example.yaml)
+Kodu özel bir terminalde okuyun. Kod 15 dakika geçerlidir ve kullanıldığında silinir. Kurulum yarım kaldıysa `sudo systemctl restart atlas-panel` ile yeni kod alın.
+
+VM’nin `2024` portundaki HTTPS adresini aç. İlk yöneticiyi oluşturmak için bu dosyadaki tek kullanımlık kurulum kodunu gir. Atlas varsayılan olarak kendinden imzalı bir sertifika üretir. Panele özel ağ veya VPN üzerinden eriş. [Kurulum ve hesap kurtarma](KURULUM.md) · [Örnek yapılandırma](config.example.yaml)
 
 ## Önizleme durumu
 

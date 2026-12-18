@@ -1,6 +1,6 @@
 {
   "setup.title": "İlk kurulum",
-  "setup.hint": "Sunucu terminalinde yazdırılan tek kullanımlık jetonu girin, ardından bir kullanıcı adı ve en az 12 karakterli parola seçin.",
+  "setup.hint": "Kurulum dosyasındaki tek kullanımlık jetonu girin, ardından bir kullanıcı adı ve en az 12 karakterli parola seçin.",
   "setup.token": "Kurulum jetonu",
   "setup.username": "Kullanıcı adı",
   "setup.password": "Parola (en az 12 karakter)",

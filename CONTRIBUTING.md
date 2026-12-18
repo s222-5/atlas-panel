@@ -15,7 +15,7 @@ ATLAS_DATA_DIR="$atlas_dev_dir" \
   go run -mod=vendor ./cmd/atlas-panel
 ```
 
-Open [the local panel](https://127.0.0.1:2024) and use the one-time setup token printed in the terminal. Use a disposable account. The server generates a self-signed certificate for local HTTPS. On Linux the panel selects OS workspaces, which need the helper and Landlock for filesystem operations. Use the Playwright fixture to exercise file management with a temporary workspace on either platform. [Installation guide](KURULUM.md) · [Browser tests](e2e/README.md)
+Open [the local panel](https://127.0.0.1:2024) and use the one-time setup token in the data directory’s `setup.token` file. Use a disposable account. The server generates a self-signed certificate for local HTTPS. On Linux the panel selects OS workspaces, which need the helper and Landlock for filesystem operations. Use the Playwright fixture to exercise file management with a temporary workspace on either platform. [Installation guide](KURULUM.md) · [Browser tests](e2e/README.md)
 
 ## Pick a task
 

@@ -20,6 +20,7 @@ import (
 	"github.com/atlas-panel/atlas/internal/filemanager"
 	"github.com/atlas-panel/atlas/internal/ipc"
 	"github.com/atlas-panel/atlas/internal/models"
+	"github.com/atlas-panel/atlas/internal/readiness"
 	"github.com/atlas-panel/atlas/internal/rootmode"
 	"github.com/atlas-panel/atlas/internal/sysinfo"
 	"github.com/atlas-panel/atlas/internal/transfer"
@@ -272,7 +273,7 @@ func (s *Server) Run(ctx context.Context) error {
 
 	errCh := make(chan error, 1)
 	go func() {
-		errCh <- srv.ServeTLS(ln, cert, key)
+		errCh <- srv.ServeTLS(&readiness.Listener{Listener: ln}, cert, key)
 	}()
 	log.Printf("panel: listening on https://%s", displayAddr(s.opts.Cfg.ListenAddr))
 

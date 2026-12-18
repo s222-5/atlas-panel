@@ -3,12 +3,12 @@ package auth
 import (
 	"crypto/rand"
 	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
-	"fmt"
+	"crypto/subtle"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/atlas-panel/atlas/internal/db"
@@ -17,8 +17,13 @@ import (
 
 // SetupManager handles the one-time initial setup flow.
 type SetupManager struct {
-	store   *db.Store
-	dataDir string
+	mu       sync.Mutex
+	digest   [sha256.Size]byte
+	deadline time.Time
+	timer    *time.Timer
+	delivery string
+	store    *db.Store
+	dataDir  string
 }
 
 // NewSetupManager creates a SetupManager.
@@ -26,70 +31,126 @@ func NewSetupManager(store *db.Store, dataDir string) *SetupManager {
 	return &SetupManager{store: store, dataDir: dataDir}
 }
 
-// setupFile holds the hashed one-time setup token.
-type setupFile struct {
-	TokenHash string    `json:"token_hash"`
-	CreatedAt time.Time `json:"created_at"`
-	Used      bool      `json:"used"`
-}
+const setupLifetime = 15 * time.Minute
 
-func (sm *SetupManager) setupPath() string {
-	return filepath.Join(sm.dataDir, "db", "setup.json")
-}
-
-// GenerateSetupToken creates a 6-word setup token from a small word list,
-// stores the SHA-256 hash, and returns the plaintext token.
+// GenerateSetupToken is used by in-process fixtures. Only the digest is retained.
 func (sm *SetupManager) GenerateSetupToken() (string, error) {
-	words := make([]string, 6)
-	for i := range words {
-		b := make([]byte, 1)
-		if _, err := rand.Read(b); err != nil {
-			return "", fmt.Errorf("auth: random for setup token: %w", err)
-		}
-		words[i] = setupWordList[int(b[0])%len(setupWordList)]
-	}
+	sm.mu.Lock()
+	defer sm.mu.Unlock()
+	return sm.generate()
+}
 
-	token := strings.Join(words, "-")
-	hash := sha256.Sum256([]byte(token))
-
-	sf := setupFile{
-		TokenHash: hex.EncodeToString(hash[:]),
-		CreatedAt: time.Now(),
-		Used:      false,
-	}
-	data, err := json.MarshalIndent(sf, "", "  ")
-	if err != nil {
+func (sm *SetupManager) generate() (string, error) {
+	if err := sm.clear(); err != nil {
 		return "", err
 	}
-	if err := os.WriteFile(sm.setupPath(), data, 0600); err != nil {
-		return "", fmt.Errorf("auth: write setup token: %w", err)
+	words := make([]string, 6)
+	for i := range words {
+		var b [1]byte
+		rand.Read(b[:])
+		words[i] = setupWordList[int(b[0])%len(setupWordList)]
 	}
+	token := strings.Join(words, "-")
+	sm.digest = sha256.Sum256([]byte(token))
+	sm.deadline = time.Now().Add(setupLifetime)
 	return token, nil
 }
 
-// ValidateSetupToken checks and invalidates a one-time setup token.
-func (sm *SetupManager) ValidateSetupToken(token string) bool {
-	data, err := os.ReadFile(sm.setupPath())
+// PrepareSetup runs under the exclusive data directory lock, before HTTPS.
+// A fresh process never honors the previous process's token.
+func (sm *SetupManager) PrepareSetup(runtimeDir string) error {
+	sm.mu.Lock()
+	defer sm.mu.Unlock()
+	if err := sm.clear(); err != nil {
+		return err
+	}
+	path := filepath.Join(runtimeDir, "setup.token")
+	for _, stale := range []string{path, filepath.Join(sm.dataDir, "db", "setup.json")} {
+		if err := os.Remove(stale); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
+	users, err := sm.store.ListUsers()
 	if err != nil {
-		return false
+		return err
 	}
-	var sf setupFile
-	if err := json.Unmarshal(data, &sf); err != nil {
-		return false
+	for _, u := range users {
+		if u.Role == models.RoleSuperuser {
+			return nil
+		}
 	}
-	if sf.Used {
+	token, err := sm.generate()
+	if err != nil {
+		return err
+	}
+	// The creating descriptor can write even though subsequent opens
+	// require DAC override. Standalone development uses the invoking user.
+	mode := os.FileMode(0600)
+	if runtimeDir != "" && runtimeDir != sm.dataDir {
+		mode = 0
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
+	if err != nil {
+		sm.clear()
+		return err
+	}
+	sm.delivery = path
+	_, err = f.WriteString(token + "\n")
+	closeErr := f.Close()
+	if err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		sm.clear()
+		return err
+	}
+	sm.timer = time.AfterFunc(time.Until(sm.deadline), func() {
+		sm.mu.Lock()
+		defer sm.mu.Unlock()
+		if !time.Now().Before(sm.deadline) {
+			sm.clear()
+		}
+	})
+	return nil
+}
+
+// clear must run with mu held. Revoke even if cleanup fails.
+func (sm *SetupManager) clear() error {
+	sm.deadline = time.Time{}
+	sm.digest = [sha256.Size]byte{}
+	if sm.timer != nil {
+		sm.timer.Stop()
+		sm.timer = nil
+	}
+	if sm.delivery != "" {
+		if err := os.Remove(sm.delivery); err != nil && !os.IsNotExist(err) {
+			log.Print("auth: setup file cleanup failed")
+			return err
+		}
+		sm.delivery = ""
+	}
+	return nil
+}
+
+func (sm *SetupManager) Close() error {
+	sm.mu.Lock()
+	defer sm.mu.Unlock()
+	return sm.clear()
+}
+
+// ValidateSetupToken serializes comparison and consumption across HTTP requests.
+func (sm *SetupManager) ValidateSetupToken(token string) bool {
+	sm.mu.Lock()
+	defer sm.mu.Unlock()
+	if !time.Now().Before(sm.deadline) {
+		sm.clear()
 		return false
 	}
 	hash := sha256.Sum256([]byte(token))
-	if hex.EncodeToString(hash[:]) != sf.TokenHash {
+	if subtle.ConstantTimeCompare(hash[:], sm.digest[:]) != 1 {
 		return false
 	}
-	// Invalidate.
-	sf.Used = true
-	if updated, err := json.MarshalIndent(sf, "", "  "); err == nil {
-		_ = os.WriteFile(sm.setupPath(), updated, 0600)
-	}
-	return true
+	return sm.clear() == nil
 }
 
 // CreateSuperuser creates the initial superuser account.

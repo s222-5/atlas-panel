@@ -33,7 +33,7 @@ Yerel yönetici ── atlas-panel rescue ──► aynı veri dizini kilidi ve 
 - **Helper:** `atlas-panel helper`, panelin oluşturduğu `ipc.key` ile Unix socket'i açar. İstemci ve sunucu satırla ayrılmış JSON zarfları kullanır. HMAC-SHA256, zaman damgası ve istek kimliği doğrulanır. Helper yalnızca kayıtlı tipleri işler. Paneldeki HTTP oturumları helper içinde doğrulanmaz. Servis mutasyonu panelde ve helper'da kontrol edilir. İlgili dosyalar [IPC](internal/ipc), [servis kayıtları](internal/services/register.go) ve [sistem olayları](internal/system/syslog.go).
 - **Linux servisleri:** [Panel birimi](systemd/atlas-panel.service) `atlas-panel` Unix hesabıyla, [helper birimi](systemd/atlas-panel-helper.service) root olarak çalışır. Helper, Atlas hesapları için Linux çalışma alanlarını hazırlar ve dosya ile terminal işlemlerini ilgili kullanıcının yetkileriyle başlatır. Dosya işlemlerini yürüten süreç, ev diziniyle sınırlamak için Landlock kullanır. HMAC imzalı bağlantı ve hesap eşlemesi [workspace](internal/workspace) paketindedir.
 - **CLI:** `version` kaynakta `0.1.0-dev` gösterir. `rescue` panel durdurulduktan sonra aynı dizin kilidini alır. Bulduğu ilk süper kullanıcı için geçici parola ve 10 yeni kurtarma kodu üretir, TOTP'yi kapatır, oturumları ve root modunu sonlandırır, işlemi audit'e yazar. `--yes` etkileşimli onayı atlar.
-- **Platform:** Linux/systemd üretim hedefidir. macOS için PTY ve sistem metriklerinin ayrı uygulamaları bulunur. Linux'un systemd, auditd ve dosya yetkileri macOS testlerinden doğrulanamaz. Go modülü `github.com/atlas-panel/atlas`, modülün Go tabanı `1.26.0`, temel bağımlılıklar `modernc.org/sqlite v1.60.1` ile `golang.org/x/crypto v0.58.0`.
+- **Platform:** Linux/systemd üretim hedefidir. macOS için PTY ve sistem metriklerinin ayrı uygulamaları bulunur. Linux'un systemd, auditd ve dosya yetkileri macOS testlerinden doğrulanamaz. Go modülü `github.com/atlas-panel/atlas`, modülün Go tabanı `1.26.12`, temel bağımlılıklar `modernc.org/sqlite v1.60.1` ile `golang.org/x/crypto v0.58.0`.
 
 ### Veri ve yaşam döngüsü
 
@@ -45,7 +45,7 @@ Yerel yönetici ── atlas-panel rescue ──► aynı veri dizini kilidi ve 
 | `audit_logs`, `undo_entries`, `undo_requests` | Zincirli panel olayları, ters işlem metadatası ve onay talepleri |
 | `blobs`, `snippets`, `schema_version` | Blob envanteri, komut parçacığı saklama kodu ve şema sürümü. Snippet için HTTP rotası yok. |
 | `<data_dir>/undo/`, `<data_dir>/uploads/` | SHA-256 anahtarlı undo içerikleri ve parçalı aktarım geçici dosyaları. Yükleme oturum metadatası bellek içindedir. |
-| `<data_dir>/ipc.key`, `<data_dir>/db/setup.json`, `<data_dir>/tls/` | Helper imzalama anahtarı, tek kullanımlık kurulum token'ının özeti ve otomatik üretilen TLS çifti |
+| `<data_dir>/ipc.key`, `/run/atlas-panel-setup/setup.token`, `<data_dir>/tls/` | Helper imzalama anahtarı, tek kullanımlık kurulum token'ı ve otomatik üretilen TLS çifti |
 
 [migrate.go](internal/db/migrate.go) ve [migration.go](internal/db/migration.go), şema sürümü boşken eski `<data_dir>/db/*.json` koleksiyonlarını saptar, zaman damgalı kopyalarını alır ve tek transaction içinde SQLite'a taşır. Denetim zinciri ve aktarım sonucu doğrulanır. Hata transaction'ı geri alır. Şema sürümü `1`. [SQL referansı](docs/sqlite-schema.sql) açılışta kullanılan Go DDL'sini belgeler.
 
@@ -71,7 +71,7 @@ Linux önce `/etc/atlas-panel/config.yaml`, sonra `/etc/atlas-panel/config.yml`,
 
 ## 4. Kimlik ve yetkilendirme
 
-- **İlk kurulum:** `auth.SetupManager`, süper kullanıcı yoksa tek kullanımlık token üretir ve konsola yazar. `GET /api/setup/status` arayüzü kurulum veya giriş ekranına yönlendirir. Başarılı `POST /api/setup` ilk `superuser` hesabını ve oturumu oluşturur.
+- **İlk kurulum:** `auth.SetupManager`, süper kullanıcı yoksa tek kullanımlık token üretir ve systemd altında 15 dakika için /run/atlas-panel-setup/setup.token dosyasına yazar. `GET /api/setup/status` arayüzü kurulum veya giriş ekranına yönlendirir. Başarılı `POST /api/setup` ilk `superuser` hesabını ve oturumu oluşturur.
 - **Parola ve oturum:** Argon2id PHC biçiminde yeni hash üretilir. Eski PBKDF2 hash'leri doğrulanır ve başarılı parola kontrolünde yükseltilebilir. `atlas_session` Secure/HttpOnly/SameSite Strict, `atlas_csrf` Secure/SameSite Strict ve JavaScript'ten okunabilir. POST çağrıları çerezle eşleşen `X-CSRF-Token` başlığını gönderir. Süre veya boşta kalma sınırı aşıldığında doğrulama reddedilir. Giriş ve root doğrulaması ayrı anahtarlarla 15 dakikada 5 başarısız deneme sınırı uygular.
 - **TOTP:** Kurulum uç noktası gizli anahtar ve `otpauth` URI'si üretir. Etkinleştirme geçerli TOTP ister ve sekiz kurtarma kodu döndürür. Profil, kalan kod sayısını gösterir. Kodlar yenilenebilir ve özetleri saklanır. Girişte TOTP alanına yazılan kurtarma kodu tek kullanımda tüketilir. TOTP'yi devre dışı bırakmak için parola gerekir.
 - **Roller:** Model `superuser`, `admin`, `operator`, `user` ve `viewer` değerlerini tanır. Hesap yönetimi yalnızca `superuser` erişimine açıktır. Oluşturma ve rol değiştirme uçları `admin` ve `user` kabul eder. Sistem olayları `superuser`, `admin` ve `operator` kabul eder. Geri alma talebi uçları `superuser` ve `operator` değerlerini kullanır. Yetkiyi her handler'da ayrı oku.
@@ -174,7 +174,7 @@ find web/js -type f -name '*.js' -exec node --check {} \;
 python3 scripts/verify_wcag_contrast.py
 ~~~
 
-Derleme kontrolü geçtikten sonra geçici bir veri diziniyle yalnızca yerel HTTPS panelini başlatmak için aşağıdaki komutları kullan. Kurulum token'ı terminalde görünür. `https://127.0.0.1:2024` kendinden imzalı sertifika kullanır. Helper olmadan systemd ve sistem olayı işlemlerinin tamamı çalışmaz.
+Derleme kontrolü geçtikten sonra geçici bir veri diziniyle yalnızca yerel HTTPS panelini başlatmak için aşağıdaki komutları kullan. Systemd dışında kurulum kodunu veri dizinindeki `setup.token` dosyasından okuyun. `https://127.0.0.1:2024` kendinden imzalı sertifika kullanır. Helper olmadan systemd ve sistem olayı işlemlerinin tamamı çalışmaz.
 
 ~~~bash
 atlas_data="$(mktemp -d)"

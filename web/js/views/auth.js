@@ -38,7 +38,7 @@ export async function mount(container, params = {}) {
           <form id="setup-form" style="width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 16px;">
             <div>
               <h1 style="font-size: 22px; font-weight: 600;">${t('setup.title', 'First-time setup')}</h1>
-              <p class="mu" style="margin-top: 4px; font-size: 13px;">${t('setup.hint', 'Enter the token printed in server log.')}</p>
+              <p class="mu" style="margin-top: 4px; font-size: 13px;">${t('setup.hint', 'Enter the one-time setup token.')}</p>
             </div>
             <div class="field">
               <label for="st-token">${t('setup.token', 'Setup token')}</label>

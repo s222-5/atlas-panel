@@ -319,3 +319,35 @@ test('undo dialog traps keyboard focus during preview and restores the opener', 
   await expect(dialog).toBeHidden();
   await expect(opener).toBeFocused();
 });
+
+test('overlapping service refreshes share a request and render the full list', async ({ page, context, atlas }) => {
+  await provision(context, atlas);
+  await openDashboard(page);
+  await expect(page.locator('#dash-services-list')).toContainText(unit);
+  await nav(page, 'Services').click();
+  await expect(page.locator('#services-list')).toContainText(unit);
+  const services = Array.from({ length: 244 }, (_, i) => ({
+    name: `sample-${i}.service`, active: false, active_state: 'inactive', load_state: 'unloaded',
+  }));
+  let calls = 0;
+  let release;
+  const paused = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/services', async route => {
+    calls++;
+    await paused;
+    await route.fulfill({ json: { services } });
+  });
+  const refresh = page.locator('#services-refresh');
+  try {
+    await refresh.click();
+    await expect.poll(() => calls).toBe(1);
+    await refresh.evaluate(button => { button.click(); button.click(); });
+  } finally {
+    release();
+  }
+  await expect(page.locator('#services-list .row')).toHaveCount(244);
+  await expect(page.locator('#services-list')).toContainText('sample-243.service');
+  expect(calls).toBe(1);
+  await refresh.click();
+  await expect.poll(() => calls).toBe(2);
+});

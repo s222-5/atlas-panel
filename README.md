@@ -1,8 +1,10 @@
 # Atlas Panel
 
-**Run your Linux server from the browser. See what changed. Undo supported actions.**
+**Your entire Linux server. One simple dashboard.**
 
-Atlas Panel is a self-hosted dashboard for a single Linux server. Check system health, manage systemd services, edit files and open a terminal from one place. When a change needs to be reversed, the activity log shows who made it and lets you preview what Undo will affect.
+Manage services, browse files, monitor resources, access the terminal and undo supported changes — all from your browser.
+
+Open source · Self-hosted · Single binary · [MIT](LICENSE)
 
 [Watch the 22-second demo](docs/media/atlas-demo-en.mp4?raw=true) · [Try it on a Linux VM](#try-atlas) · [Türkçe](README.tr.md)
 
@@ -20,15 +22,17 @@ Atlas packages Go, SQLite and the web interface in one executable. The panel run
 
 ## Try Atlas
 
-Use a Linux test VM with systemd. Build from the repository root with **Go 1.26 or newer**. Linux file workspaces require **Landlock ABI 3 or newer**.
+Use a Linux test VM with systemd. Build from the repository root with **Go 1.26.12 or newer**. Linux file workspaces require **Landlock ABI 3 or newer**.
 
 ```sh
 scripts/build.sh
 sudo scripts/install.sh
-sudo journalctl -u atlas-panel -n 50 --no-pager
+sudo cat /run/atlas-panel-setup/setup.token
 ```
 
-Open the VM’s HTTPS address on port `2024`. Use the one-time setup code from the panel log to create the first administrator. Atlas generates a self-signed certificate by default. Access the panel over a private network or VPN. [Installation and recovery guide](KURULUM.md) · [Example configuration](config.example.yaml)
+Read the code in a private terminal. It expires after 15 minutes and is removed on use. If setup is incomplete, run `sudo systemctl restart atlas-panel` to replace it.
+
+Open the VM’s HTTPS address on port `2024`. Use the one-time setup code from this file to create the first administrator. Atlas generates a self-signed certificate by default. Access the panel over a private network or VPN. [Installation and recovery guide](KURULUM.md) · [Example configuration](config.example.yaml)
 
 ## Preview status
 
