@@ -1,19 +1,33 @@
 [Unit]
 Description=Atlas Panel root helper — typed IPC endpoint for the panel
-# The panel owns the data directory and creates ipc.key first; the helper
-# exits non-zero until it exists and systemd retries (Restart=on-failure).
-Requires=atlas-panel.service
+# The panel owns the data directory and creates ipc.key first.
+# Keep the signed endpoint alive through a panel restart, but stop it
+# when the panel is no longer wanted. The IPC key persists across restarts.
+StopWhenUnneeded=yes
 After=atlas-panel.service
 
+# Bound crash loops even with a two-second restart delay.
+StartLimitIntervalSec=30s
+StartLimitBurst=10
+
 [Service]
-Type=simple
+Type=notify
 # Root by design: executes signed systemctl requests and owns the IPC
 # socket under /var/run (design doc §4 — the panel never runs as root).
+Group=atlas-panel
+RuntimeDirectory=atlas-panel
+RuntimeDirectoryMode=0750
+# Bound both waits. The helper still validates the key and authenticates IPC.
+TimeoutStartSec=30s
+ExecStartPre=:/bin/sh -ec 'until test -s "$ATLAS_DATA_DIR/ipc.key"; do sleep 0.1; done'
 ExecStart=/usr/local/bin/atlas-panel helper
+# Also check the filesystem mode before completing the systemd job.
+ExecStartPost=:/bin/sh -ec 'until test -S "$ATLAS_SOCKET_PATH" && test "$(stat -c %%a "$ATLAS_SOCKET_PATH")" = 660; do sleep 0.05; done'
 Environment=ATLAS_DATA_DIR=/var/lib/atlas-panel
 Environment=ATLAS_SOCKET_PATH=/var/run/atlas-panel/atlas-panel.sock
 Restart=on-failure
-RestartSec=2
+RestartSec=2s
+NoNewPrivileges=true
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=atlas-panel.service

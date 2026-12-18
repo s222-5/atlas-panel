@@ -25,9 +25,6 @@ func NewManager(store *db.Store, defaultDuration time.Duration) *Manager {
 // Activate starts a time-bound root mode session. If duration is 0, the
 // configured default duration is used.
 func (m *Manager) Activate(userID, sessionID string, duration time.Duration) (*models.RootSession, error) {
-	// Deactivate any existing session first.
-	_ = m.store.EndRootSession(userID)
-
 	if duration <= 0 {
 		duration = m.defaultDuration
 	}
@@ -41,7 +38,7 @@ func (m *Manager) Activate(userID, sessionID string, duration time.Duration) (*m
 		ExpiresAt: now.Add(duration),
 		Active:    true,
 	}
-	if err := m.store.CreateRootSession(rs); err != nil {
+	if err := m.store.ReplaceRootSession(rs); err != nil {
 		return nil, err
 	}
 	return &rs, nil
@@ -50,11 +47,7 @@ func (m *Manager) Activate(userID, sessionID string, duration time.Duration) (*m
 // IsActive checks whether the user has an active, non-expired root session.
 func (m *Manager) IsActive(userID string) (*models.RootSession, bool) {
 	rs, err := m.store.GetActiveRootSession(userID)
-	if err != nil {
-		return nil, false
-	}
-	if time.Now().After(rs.ExpiresAt) {
-		_ = m.store.EndRootSession(userID)
+	if err != nil || !time.Now().Before(rs.ExpiresAt) {
 		return nil, false
 	}
 	return rs, true

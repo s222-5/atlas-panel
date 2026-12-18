@@ -7,11 +7,14 @@ package services
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -97,13 +100,14 @@ var (
 // Manager wraps systemctl for the helper process.
 type Manager struct {
 	run     Runner
+	bus     Runner
 	timeout time.Duration
 }
 
 // NewManager creates a service manager. A nil runner uses ExecRunner.
 func NewManager(run Runner) *Manager {
 	if run == nil {
-		run = ExecRunner
+		return &Manager{run: ExecRunner, bus: ExecRunner, timeout: 30 * time.Second}
 	}
 	return &Manager{run: run, timeout: 30 * time.Second}
 }
@@ -113,6 +117,36 @@ func (m *Manager) exec(ctx context.Context, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, m.timeout)
 	defer cancel()
 	return m.run(ctx, "systemctl", args...)
+}
+
+// unitFiles requests the same systemd states without computing the unused
+// preset column. Older systems without busctl JSON support use systemctl.
+func (m *Manager) unitFiles(ctx context.Context) ([]byte, error) {
+	if m.bus != nil {
+		bctx, cancel := context.WithTimeout(ctx, m.timeout)
+		out, err := m.bus(bctx, "busctl", "--json=short", "call", "org.freedesktop.systemd1", "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager", "ListUnitFilesByPatterns", "asas", "0", "1", "*.service")
+		cancel()
+		if err == nil {
+			var reply struct {
+				Type string
+				Data [][][]string
+			}
+			if json.Unmarshal(out, &reply) == nil && reply.Type == "a(ss)" && len(reply.Data) == 1 && len(reply.Data[0]) > 0 {
+				lines := make([]string, 0, len(reply.Data[0]))
+				for _, row := range reply.Data[0] {
+					if len(row) != 2 || !strings.HasSuffix(row[0], ".service") || row[1] == "" || strings.ContainsAny(row[0]+row[1], " \t\n\r") {
+						break
+					}
+					lines = append(lines, filepath.Base(row[0])+" "+row[1])
+				}
+				if len(lines) == len(reply.Data[0]) {
+					sort.Strings(lines)
+					return []byte(strings.Join(lines, "\n")), nil
+				}
+			}
+		}
+	}
+	return m.exec(ctx, "list-unit-files", "--type=service", "--no-legend", "--no-pager")
 }
 
 // List returns all service units known to systemd together with their
@@ -133,20 +167,32 @@ func (m *Manager) List(ctx context.Context) ([]models.ServiceUnit, error) {
 
 	// Unit-file states live in a separate listing; if it fails we still
 	// return the runtime states rather than failing the whole list.
-	if out2, err := m.exec(ctx, "list-unit-files", "--type=service",
-		"--no-legend", "--no-pager"); err == nil {
-		fileStates := make(map[string]string)
+	if out2, err := m.unitFiles(ctx); err == nil {
+		index := make(map[string]int, len(units))
+		for i := range units {
+			index[units[i].Name] = i
+		}
 		for _, line := range strings.Split(string(out2), "\n") {
 			f := strings.Fields(line)
-			if len(f) >= 2 && f[1] != "" {
-				fileStates[f[0]] = f[1]
+			if len(f) < 2 {
+				continue
 			}
-		}
-		for i := range units {
-			if st, ok := fileStates[units[i].Name]; ok {
-				units[i].UnitFileState = st
-				units[i].Enabled = st == "enabled" || st == "enabled-runtime"
+			name, state := f[0], f[1]
+			i, loaded := index[name]
+			if !loaded {
+				// systemd can unload a stopped service while its unit file remains installed.
+				if !ValidUnitName(name) || !strings.HasSuffix(name, ".service") ||
+					strings.HasSuffix(name, "@.service") || state == "alias" {
+					continue
+				}
+				i = len(units)
+				index[name] = i
+				units = append(units, models.ServiceUnit{
+					Name: name, LoadState: "unloaded", ActiveState: "inactive", SubState: "dead",
+				})
 			}
+			units[i].UnitFileState = state
+			units[i].Enabled = state == "enabled" || state == "enabled-runtime"
 		}
 	}
 	return units, nil

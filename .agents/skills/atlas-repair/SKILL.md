@@ -1,8 +1,10 @@
 ---
 name: atlas-repair
-description: Diagnose and repair an Atlas bug, failing test, crash or unexpected behavior.
+description: Reproduce a defect and verify a focused regression fix.
 ---
 
-# atlas-repair
+# Fix a reproducible Atlas defect
 
-Read AGENTS.md. Use atlas-preserve. Reproduce using isolated data or an injected Runner. Trace the root cause, add a failing regression test where feasible, make the smallest correct fix, rerun targeted and full checks. Do not suppress failures or weaken security. Report cause, changed files, evidence and rollback.
+Read the repository root [AGENTS.md](../../../AGENTS.md) first. Use [atlas-preserve](../atlas-preserve/SKILL.md) before editing.
+
+Reproduce with temporary data or an injected runner. Write a focused test that fails for the same reason on the baseline. Fix the smallest responsible component and rerun the test. For a service listing bug, distinguish inactive, failed and unloaded units. Verify real systemd behavior in a disposable Linux VM.

@@ -17,6 +17,7 @@ import { json } from '@codemirror/lang-json';
 // View State
 let currentDir = '';
 let roots = [];
+let workspaceRoot = '';
 let selected = new Set();
 let lastUndoAuditId = null;
 let transferQueue = null;
@@ -90,6 +91,7 @@ function applyEditorTheme(isLight) {
 export async function mount(container) {
   currentDir = '';
   roots = [];
+  workspaceRoot = '';
   selected = new Set();
   lastUndoAuditId = null;
   transferQueue = null;
@@ -139,6 +141,7 @@ export async function mount(container) {
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14m-7-7h14"></path></svg>
           <span>${t('files.newFile', 'New file')}</span>
         </button>
+        <button type="button" class="bt sm" id="f-trash-open">${t('files.trash', 'Trash')}</button>
         <input type="file" id="f-hidden-upload" multiple hidden>
         <div style="flex: 1;"></div>
         <span class="mu" style="font-size: 13px;">${t('files.actionsPrompt', 'Hover a folder in the path to browse it · right-click a file for actions · double-click to open')}</span>
@@ -269,17 +272,26 @@ export async function mount(container) {
       <div id="mobile-sheet-scrim" class="scrim2" hidden></div>
       <div id="mobile-sheet" class="sheet" hidden></div>
 
+      <dialog class="md" id="f-trash-dialog" aria-label="${t('files.trash', 'Trash')}" style="margin: auto; max-height: 85vh; overflow-y: auto;">
+        <h2>${t('files.trash', 'Trash')}</h2>
+        <p id="f-trash-destination" class="mu"></p>
+        <div id="f-trash-list" aria-live="polite"></div>
+        <p id="f-trash-error" class="error" role="alert" hidden></p>
+        <form method="dialog" class="modal-actions"><button class="bt g">${t('common.close', 'Close')}</button></form>
+      </dialog>
       <p class="error" id="f-error" style="padding: 8px 32px;" hidden></p>
     </div>
   `;
 
   bindEvents(container);
-  await loadFavorites();
+  loadFavorites();
   await loadRoots(container);
 }
 
 // Bind Global UI Events
 function bindEvents(container) {
+  container.querySelector('#f-trash-open').addEventListener('click', () => openTrash(container));
+
   // Tree Toggle
   container.querySelector('#f-tree-toggle')?.addEventListener('click', () => {
     treeActive = !treeActive;
@@ -348,6 +360,7 @@ function bindEvents(container) {
 
   // Context Menu dismiss on Esc / click outside
   document.addEventListener('keydown', (e) => {
+    if (!container.querySelector('#paneA') || container.querySelector('#f-trash-dialog')?.open) return;
     if (e.key === 'Escape') closeMenu(container);
     if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) {
       if (activeTab && editorView) {
@@ -524,10 +537,26 @@ function hideEditorPane(container) {
 // ---------------------------------------------------------------------------
 // Roots & Directories
 // ---------------------------------------------------------------------------
+function isWithinRoot(path, root) {
+  return typeof path === 'string' && (path === root || path.startsWith(root === '/' ? root : root + '/'));
+}
+
+function displayPath(path) {
+  const username = getState().user?.username;
+  return username && workspaceRoot && isWithinRoot(path, workspaceRoot)
+    ? username + path.slice(workspaceRoot.length)
+    : path;
+}
+
 async function loadRoots(container) {
   try {
     const data = await api('/api/files/list?path=');
     roots = Array.isArray(data.roots) ? data.roots : [];
+    workspaceRoot = roots.includes(data.workspace_root) ? data.workspace_root : '';
+    if (workspaceRoot) {
+      await loadDir(container, workspaceRoot);
+      return;
+    }
 
     // Prioritize logged-in user's home folder
     const user = getState().user;
@@ -536,7 +565,7 @@ async function loadRoots(container) {
       userHome = user.username === 'root' ? '/root' : `/home/${user.username}`;
     }
 
-    if (userHome) {
+    if (userHome && roots.some(root => isWithinRoot(userHome, root))) {
       try {
         const testHome = await api(`/api/files/list?path=${encodeURIComponent(userHome)}`);
         if (Array.isArray(testHome.entries)) {
@@ -783,9 +812,15 @@ function renderBreadcrumb(container, selector, path, onNavigate) {
   if (!el) return;
   el.innerHTML = '';
 
-  const parts = path.split('/').filter(Boolean);
-  const segments = [{ name: '/', target: '/' }];
-  let accum = '';
+  let root = '/';
+  for (const candidate of roots) {
+    if (candidate.length > root.length && isWithinRoot(path, candidate)) {
+      root = candidate;
+    }
+  }
+  const parts = path.slice(root.length).split('/').filter(Boolean);
+  const segments = [{ name: displayPath(root), target: root }];
+  let accum = root === '/' ? '' : root;
   parts.forEach((p) => {
     accum += '/' + p;
     segments.push({ name: p, target: accum });
@@ -1263,7 +1298,7 @@ async function loadTabContent(container, path) {
   host.innerHTML = `<div class="mu" style="padding: 32px; text-align: center;">${t('services.refresh', 'Loading')}…</div>`;
 
   const kind = kindOf(path);
-  container.querySelector('#ed-foot-path').textContent = path;
+  container.querySelector('#ed-foot-path').textContent = displayPath(path);
 
   if (kind === 'text') {
     actionBar.style.display = 'flex';
@@ -1609,20 +1644,85 @@ async function doMove(container, paths) {
 }
 
 async function doDelete(container, paths) {
-  const msg = format('files.confirmDelete', { n: paths.length }, `Delete ${paths.length} selected item(s)? Undo is available afterwards.`);
+  const msg = format('files.confirmDelete', { n: paths.length }, `Move ${paths.length} selected item(s) to trash?`);
   if (!window.confirm(msg)) return;
-  try {
-    let last = null;
-    for (const p of paths) {
-      last = await api('/api/files/delete', {
+  let last = null;
+  let moved = 0;
+  let failure = '';
+  for (const path of paths) {
+    try {
+      last = await api('/api/files/trash', {
         method: 'POST',
-        body: JSON.stringify({ path: p }),
+        body: JSON.stringify({ path }),
       });
+      moved += 1;
+    } catch (err) {
+      failure = err.message;
+      break;
     }
-    showUndoToast(container, last, `Deleted ${paths.length} item(s)`);
-    loadDir(container, currentDir);
+  }
+  if (moved) {
+    showUndoToast(container, last, format('files.movedToTrash', { n: moved }, `Moved ${moved} item(s) to trash`));
+    await loadDir(container, currentDir);
+    if (splitActive && rightDir) await loadRightDir(container, rightDir);
+  }
+  if (failure) showError(container, failure);
+}
+
+async function openTrash(container) {
+  const dialog = container.querySelector('#f-trash-dialog');
+  const list = dialog.querySelector('#f-trash-list');
+  const error = dialog.querySelector('#f-trash-error');
+  const dest = currentDir || roots[0];
+  const destLabel = displayPath(dest) || '—';
+  dialog.querySelector('#f-trash-destination').textContent =
+    format('files.trashRestoreTo', { path: destLabel }, `Restore to ${destLabel}`);
+  if (!dialog.open) dialog.showModal();
+  list.textContent = t('common.loading', 'Loading…');
+  error.hidden = true;
+
+  try {
+    const { entries } = await api('/api/files/trash');
+    list.replaceChildren();
+    if (!entries?.length) {
+      list.textContent = t('files.trashEmpty', 'Trash is empty.');
+      return;
+    }
+    for (const entry of entries) {
+      const row = document.createElement('div');
+      row.className = 'row';
+      const name = document.createElement('span');
+      name.textContent = entry.name;
+      name.style.flex = '1';
+      const restore = document.createElement('button');
+      restore.type = 'button';
+      restore.className = 'bt sm';
+      restore.textContent = t('files.trashRestore', 'Restore');
+      restore.disabled = !dest;
+      restore.addEventListener('click', async () => {
+        restore.disabled = true;
+        try {
+          await api('/api/files/trash/restore', {
+            method: 'POST',
+            body: JSON.stringify({ path: entry.path, dest }),
+          });
+          row.remove();
+          if (!list.childElementCount) list.textContent = t('files.trashEmpty', 'Trash is empty.');
+          await loadDir(container, currentDir);
+          if (splitActive && rightDir) await loadRightDir(container, rightDir);
+        } catch (err) {
+          error.textContent = err.message;
+          error.hidden = false;
+          restore.disabled = false;
+        }
+      });
+      row.append(name, restore);
+      list.append(row);
+    }
   } catch (err) {
-    showError(container, err.message);
+    list.replaceChildren();
+    error.textContent = err.message;
+    error.hidden = false;
   }
 }
 
@@ -1799,14 +1899,15 @@ function renderTreeNode(container, parentEl, node, depth) {
   parentEl.appendChild(row);
 }
 
-async function loadFavorites() {
+function loadFavorites() {
   const user = getState().user;
   const userHome = user && user.username ? (user.username === 'root' ? '/root' : `/home/${user.username}`) : '/home';
+  favorites = [userHome, '/etc', '/var/www', '/tmp'];
   try {
-    const stored = localStorage.getItem(FAVORITES_KEY);
-    favorites = stored ? JSON.parse(stored) : [userHome, '/etc', '/var/www', '/tmp'];
+    const stored = JSON.parse(localStorage.getItem(FAVORITES_KEY));
+    if (Array.isArray(stored)) favorites = stored;
   } catch {
-    favorites = [userHome, '/var/www'];
+    // Keep the defaults if local storage is unavailable or invalid.
   }
 }
 
@@ -1814,13 +1915,15 @@ function renderFavorites(container) {
   const favBox = container.querySelector('#f-favs-list');
   if (!favBox) return;
   favBox.innerHTML = '';
-  favorites.forEach((favPath) => {
+  const visible = new Set(workspaceRoot ? [workspaceRoot, ...favorites] : favorites);
+  visible.forEach((favPath) => {
+    if (!roots.some(root => isWithinRoot(favPath, root))) return;
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'nv';
     btn.style.height = '34px';
     btn.style.padding = '0 8px';
-    btn.textContent = favPath;
+    btn.textContent = displayPath(favPath);
     if (favPath === currentDir) btn.classList.add('on');
     btn.addEventListener('click', () => loadDir(container, favPath));
     favBox.appendChild(btn);
@@ -1953,6 +2056,7 @@ export function unmount() {
   closeAudioPlayer();
   currentDir = '';
   roots = [];
+  workspaceRoot = '';
   selected = new Set();
   openTabs = [];
   activeTab = '';

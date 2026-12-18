@@ -14,7 +14,7 @@ listen_addr: ":2024"
 
 # Yollar.
 data_dir: "/var/lib/atlas-panel"
-# setgid dizin: root helper'ın 0660 socket'i panel grubunu devralır (install.sh).
+# systemd çalışma dizinini oluşturur. Yardımcı servis 0660 soketini atlas-panel grubuyla açar.
 socket_path: "/var/run/atlas-panel/atlas-panel.sock"
 
 # Oturumlar.
@@ -26,7 +26,8 @@ root_mode_default_duration: 10m
 
 # Geri alma motoru.
 undo_retention_days: 7
-undo_max_size_bytes: 5368709120   # 5 GB
+# 5 GiB
+undo_max_size_bytes: 5368709120
 
 # Günlük seviyesi: debug, info, warn, error
 log_level: "info"

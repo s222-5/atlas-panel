@@ -66,7 +66,7 @@ export async function mount(container) {
         <!-- Window title bar -->
         <div style="display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid var(--bd); background: var(--sb);">
           <div style="display: flex; align-items: center; gap: 10px;">
-            <span class="mono mu" style="font-size: 12px;">${username}@${hostname}: ~</span>
+            <span id="term-account" class="mono mu" style="font-size: 12px;"></span>
             <span id="term-status" class="tag"><span class="dot"></span>${t('terminal.disconnected', 'Disconnected')}</span>
           </div>
           <div style="display: flex; gap: 6px;">
@@ -96,6 +96,7 @@ export async function mount(container) {
   `;
 
   const host = container.querySelector('#term-host');
+  container.querySelector('#term-account').textContent = `${username}@${hostname}: ~`;
   const cs = getComputedStyle(document.documentElement);
   const pick = (name, fallback) => cs.getPropertyValue(name).trim() || fallback;
 

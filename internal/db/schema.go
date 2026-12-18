@@ -79,7 +79,8 @@ CREATE TABLE IF NOT EXISTS undo_entries (
     expires_at        TEXT NOT NULL,
     undone            INTEGER NOT NULL DEFAULT 0
 );
-CREATE UNIQUE INDEX IF NOT EXISTS idx_undo_audit ON undo_entries (audit_log_id);
+CREATE INDEX IF NOT EXISTS idx_undo_entries_audit ON undo_entries (audit_log_id);
+DROP INDEX IF EXISTS idx_undo_audit;
 CREATE INDEX IF NOT EXISTS idx_undo_created ON undo_entries (created_at);
 
 CREATE TABLE IF NOT EXISTS undo_requests (
@@ -97,8 +98,9 @@ CREATE TABLE IF NOT EXISTS undo_requests (
     decided_expires_at TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_undo_requests_status ON undo_requests (status);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_undo_requests_auditlog
-    ON undo_requests (audit_log_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_undo_requests_pending
+    ON undo_requests (audit_log_id) WHERE status = 'pending';
+DROP INDEX IF EXISTS idx_undo_requests_auditlog;
 
 CREATE TABLE IF NOT EXISTS blobs (
     blob_hash  TEXT PRIMARY KEY,

@@ -47,6 +47,27 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		s.loginFailure(w, r, key, req.Username, "bad password")
 		return
 	}
+	if user.TOTPEnabled && !auth.ValidateTOTP(user.TOTPSecret, req.TOTP) {
+		accepted, err := s.opts.Store.ConsumeRecoveryCode(*user, func(stored string) bool {
+			return auth.MatchRecoveryCode(user.TOTPSecret, req.TOTP, stored)
+		})
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not verify recovery code")
+			return
+		}
+		if !accepted {
+			s.loginFailure(w, r, key, req.Username, "bad second factor")
+			return
+		}
+		// Refresh the recovery code list before any password hash upgrade.
+		current, err := s.opts.Store.GetUserByID(user.ID)
+		if err != nil || current.PasswordHash != user.PasswordHash ||
+			current.TOTPSecret != user.TOTPSecret || !current.TOTPEnabled {
+			writeError(w, http.StatusUnauthorized, "invalid credentials")
+			return
+		}
+		user = current
+	}
 	// Rehash-on-login: transparently upgrade legacy PBKDF2 (or weaker/older
 	// argon2id) hashes to the current argon2id parameters. A failure here
 	// must not block the login — the old hash keeps verifying.
@@ -56,19 +77,9 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 			upgraded.PasswordHash = phc
 			upgraded.Salt = "" // PHC string embeds the salt
 			upgraded.UpdatedAt = time.Now()
-			if err := s.opts.Store.UpdateUser(upgraded); err == nil {
+			if err := s.opts.Store.UpdateUserIfUnchanged(*user, upgraded); err == nil {
 				user = &upgraded
 			}
-		}
-	}
-	if user.TOTPEnabled {
-		if req.TOTP == "" {
-			s.loginFailure(w, r, key, req.Username, "missing totp")
-			return
-		}
-		if !auth.ValidateTOTP(user.TOTPSecret, req.TOTP) {
-			s.loginFailure(w, r, key, req.Username, "bad totp")
-			return
 		}
 	}
 
@@ -81,9 +92,13 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		Target:    user.Username,
 		Status:    "success",
 	})
-	writeJSON(w, http.StatusOK, map[string]string{
-		"username": user.Username,
-		"role":     string(user.Role),
+	var seconds int
+	if s.opts.Root != nil && canUseRootMode(user.Role) {
+		seconds = int(s.opts.Root.GetRemainingTime(user.ID).Seconds())
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"username": user.Username, "role": string(user.Role), "totp_enabled": user.TOTPEnabled,
+		"root_active": seconds > 0, "root_seconds": seconds,
 	})
 }
 

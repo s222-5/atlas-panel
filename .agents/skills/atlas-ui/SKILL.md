@@ -1,8 +1,10 @@
 ---
 name: atlas-ui
-description: Redesign Atlas screens, CSS, navigation and visual components without breaking behavior.
+description: Check browser workflows, accessibility and translations.
 ---
 
-# atlas-ui
+# Maintain the Atlas interface
 
-Read AGENTS.md. Use atlas-preserve. Work in actual web/ and inspect embed.go. Trace selectors, events, API requests, route mounting, terminal cleanup and locale keys. Keep en/tr parity, keyboard access, responsiveness and import-map consistency. Avoid backend changes for cosmetic tasks. Run web tests, JS checks and isolated browser smoke if available.
+Read the repository root [AGENTS.md](../../../AGENTS.md) first. Use [atlas-preserve](../atlas-preserve/SKILL.md) before editing.
+
+Inspect web/embed.go, the affected view and its browser tests. Trace event cleanup across navigation. Check keyboard focus, narrow screens, both themes and English and Turkish strings. Use the isolated fixture described in e2e/README.md. Report which workflows were exercised. An interface redesign requires separate approval.

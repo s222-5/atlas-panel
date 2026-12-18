@@ -5,6 +5,7 @@
 # Runtime data & secrets (ipc.key, TLS, socket, JSON/SQLite store)
 /data/
 ipc.key
+setup.token
 *.sock
 *.pem
 *.key
@@ -17,6 +18,8 @@ ipc.key
 # Test artifacts
 coverage.out
 *.test
+/e2e/playwright-report/
+/e2e/test-results/
 
 # Editors / OS
 .DS_Store
@@ -24,7 +27,7 @@ coverage.out
 .vscode/
 *.swp
 
-# Node (vendor hazırlık aracı için; projede package.json yok)
+# Node (vendor hazırlık aracı ve E2E testleri)
 node_modules/
 
 # Ortam değişkenleri / sırlar

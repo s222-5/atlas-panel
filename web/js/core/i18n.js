@@ -42,13 +42,14 @@ export async function setLanguage(lang) {
   } catch (err) {
     console.error('Failed to load locale', lang, err);
   }
+  document.documentElement.lang = currentLang;
   applyI18n();
 }
 
 export async function initI18n() {
   const stored = localStorage.getItem(I18N_STORAGE_KEY);
   const browser = (navigator.language || 'en').toLowerCase().startsWith('tr') ? 'tr' : 'en';
-  currentLang = stored || browser;
+  currentLang = stored === 'tr' || stored === 'en' ? stored : browser;
   try {
     const res = await fetch(`/locales/${currentLang}.json`);
     if (res.ok) {
@@ -57,5 +58,6 @@ export async function initI18n() {
   } catch (err) {
     console.error('Failed to load initial locale', currentLang, err);
   }
+  document.documentElement.lang = currentLang;
   applyI18n();
 }

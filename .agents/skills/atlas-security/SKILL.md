@@ -1,8 +1,10 @@
 ---
 name: atlas-security
-description: Audit or repair Atlas authorization, sessions, root mode, IPC, file access, terminal and data security.
+description: Verify authorization, isolation and secret handling.
 ---
 
-# atlas-security
+# Check Atlas security boundaries
 
-Read AGENTS.md. Use atlas-preserve. Inspect actual handlers and helper validation. Test unauthenticated, missing CSRF, wrong role, expired root, malformed IPC and cross-user cases as applicable. Preserve least privilege, audit integrity and locks. Fix unsafe behavior in scope; never use real hosts or disclose secrets. Report severity, evidence, regression tests and compatibility impact.
+Read the repository root [AGENTS.md](../../../AGENTS.md) first. Use [atlas-preserve](../atlas-preserve/SKILL.md) before editing.
+
+Trace authorization through the HTTP handler and privileged helper. Check denial cases relevant to the change, including expired root mode, a second session and cross-account access. Use synthetic accounts and disposable data. Verify logs and reports exclude credentials and setup codes. Follow SECURITY.md for sensitive findings. Obtain approval before changing access policy.

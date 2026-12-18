@@ -4,6 +4,8 @@ import (
 	"archive/tar"
 	"archive/zip"
 	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"os"
@@ -115,27 +117,46 @@ func (m *Manager) ArchiveList(path string) ([]ArchiveEntry, error) {
 // design doc's tar family is for browsing, zip is the created format).
 // Symlinks are skipped; totals respect the configured limits.
 func (m *Manager) CreateZip(destPath string, srcPaths []string) error {
+	_, err := m.CreateZipWithDigest(destPath, srcPaths)
+	return err
+}
+
+// CreateZipWithDigest retains the digest of the complete archive stream,
+// including its directory, and never overwrites an existing destination.
+func (m *Manager) CreateZipWithDigest(destPath string, srcPaths []string) (CreatedFile, error) {
 	dst, err := m.Resolve(destPath)
 	if err != nil {
-		return err
+		return CreatedFile{}, err
 	}
-	out, err := os.Create(dst)
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
 	if err != nil {
-		return err
+		if os.IsExist(err) {
+			return CreatedFile{}, fmt.Errorf("%w: destination exists: %s", ErrNameConflict, dst)
+		}
+		return CreatedFile{}, err
 	}
-	defer out.Close()
-	zw := zip.NewWriter(out)
+	complete := false
+	defer func() {
+		_ = out.Close()
+		if !complete {
+			_ = os.Remove(dst)
+		}
+	}()
+	digest := sha256.New()
+	zw := zip.NewWriter(io.MultiWriter(out, digest))
+	defer zw.Close()
 	count := 0
 	var total int64
 	for _, src := range srcPaths {
 		p, err := m.Resolve(src)
 		if err != nil {
-			zw.Close()
-			os.Remove(dst)
-			return err
+			return CreatedFile{}, err
 		}
 		err = filepath.Walk(p, func(path string, fi os.FileInfo, err error) error {
-			if err != nil || fi.Mode()&os.ModeSymlink != 0 || fi.IsDir() {
+			if err != nil {
+				return err
+			}
+			if fi.Mode()&os.ModeSymlink != 0 || fi.IsDir() {
 				return nil
 			}
 			if count >= m.limits.MaxArchiveFiles || total+fi.Size() > m.limits.MaxArchiveBytes {
@@ -144,23 +165,33 @@ func (m *Manager) CreateZip(destPath string, srcPaths []string) error {
 			name := fi.Name()
 			w, err := zw.Create(name)
 			if err != nil {
-				return nil
+				return err
 			}
 			f, err := os.Open(path)
 			if err != nil {
-				return nil
+				return err
 			}
-			n, _ := io.Copy(w, f)
-			f.Close()
+			n, err := io.Copy(w, f)
+			if closeErr := f.Close(); err == nil {
+				err = closeErr
+			}
+			if err != nil {
+				return err
+			}
 			total += n
 			count++
 			return nil
 		})
 		if err != nil {
-			zw.Close()
-			os.Remove(dst)
-			return err
+			return CreatedFile{}, err
 		}
 	}
-	return zw.Close()
+	if err := zw.Close(); err != nil {
+		return CreatedFile{}, err
+	}
+	if err := out.Close(); err != nil {
+		return CreatedFile{}, err
+	}
+	complete = true
+	return CreatedFile{Path: dst, SHA256: hex.EncodeToString(digest.Sum(nil))}, nil
 }

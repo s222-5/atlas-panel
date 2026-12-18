@@ -25,11 +25,11 @@ func (s *Server) writeFmError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, filemanager.ErrTooLarge):
 		writeError(w, http.StatusRequestEntityTooLarge, err.Error())
-	case errors.Is(err, filemanager.ErrNotEmptyDir):
+	case errors.Is(err, filemanager.ErrNotEmptyDir), errors.Is(err, filemanager.ErrNameConflict):
 		writeError(w, http.StatusConflict, err.Error())
-	case os.IsNotExist(err):
+	case errors.Is(err, os.ErrNotExist):
 		writeError(w, http.StatusNotFound, "not found")
-	case os.IsPermission(err):
+	case errors.Is(err, os.ErrPermission):
 		writeError(w, http.StatusForbidden, "permission denied")
 	default:
 		writeError(w, http.StatusInternalServerError, "file operation failed")
@@ -37,8 +37,8 @@ func (s *Server) writeFmError(w http.ResponseWriter, err error) {
 }
 
 // requireFiles gates file endpoints on the manager being wired up.
-func (s *Server) requireFiles(w http.ResponseWriter) bool {
-	if s.opts.Files == nil {
+func (s *Server) requireFiles(w http.ResponseWriter, r *http.Request) bool {
+	if s.filesystem(r) == nil {
 		writeError(w, http.StatusServiceUnavailable, "file manager unavailable")
 		return false
 	}
@@ -88,7 +88,7 @@ func auditIDOf(entry *models.AuditLog) string {
 
 // handleFileList lists a directory; without a path it returns the roots.
 func (s *Server) handleFileList(w http.ResponseWriter, r *http.Request) {
-	if !s.requireFiles(w) {
+	if !s.requireFiles(w, r) {
 		return
 	}
 	if userFromContext(r) == nil {
@@ -97,10 +97,15 @@ func (s *Server) handleFileList(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	if q.Get("path") == "" {
-		writeJSON(w, http.StatusOK, map[string]any{"roots": s.opts.Files.Roots()})
+		roots := s.filesystem(r).Roots()
+		response := map[string]any{"roots": roots}
+		if s.opts.Workspaces != nil && len(roots) == 1 {
+			response["workspace_root"] = roots[0]
+		}
+		writeJSON(w, http.StatusOK, response)
 		return
 	}
-	entries, err := s.opts.Files.List(q.Get("path"), q.Get("sort"), q.Get("order"))
+	entries, err := s.filesystem(r).List(q.Get("path"), q.Get("sort"), q.Get("order"))
 	if err != nil {
 		s.writeFmError(w, err)
 		return
@@ -110,14 +115,14 @@ func (s *Server) handleFileList(w http.ResponseWriter, r *http.Request) {
 
 // handleTrashList lists the entries of the trash box (§8.2 çöp kutusu).
 func (s *Server) handleTrashList(w http.ResponseWriter, r *http.Request) {
-	if !s.requireFiles(w) {
+	if !s.requireFiles(w, r) {
 		return
 	}
 	if userFromContext(r) == nil {
 		writeError(w, http.StatusUnauthorized, "authentication required")
 		return
 	}
-	entries, err := s.opts.Files.ListTrash()
+	entries, err := s.filesystem(r).ListTrash()
 	if err != nil {
 		s.writeFmError(w, err)
 		return
@@ -127,7 +132,7 @@ func (s *Server) handleTrashList(w http.ResponseWriter, r *http.Request) {
 
 // handleTrashMove moves a path into the trash box (§8.2 çöp kutusu).
 func (s *Server) handleTrashMove(w http.ResponseWriter, r *http.Request) {
-	if !s.requireFiles(w) {
+	if !s.requireFiles(w, r) {
 		return
 	}
 	user := s.fileUser(w, r)
@@ -139,7 +144,7 @@ func (s *Server) handleTrashMove(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	trashPath, err := s.opts.Files.Trash(req.Path)
+	trashPath, err := s.filesystem(r).Trash(req.Path)
 	if err != nil {
 		s.writeFmError(w, err)
 		return
@@ -147,7 +152,7 @@ func (s *Server) handleTrashMove(w http.ResponseWriter, r *http.Request) {
 	entry := s.fileAudit(r, user, models.EventFileDelete, req.Path, "success",
 		map[string]string{"kind": "trash", "trash_path": trashPath})
 	undoRef := s.fileUndoRef(func(id string) error {
-		return s.opts.Undo.RecordFileRename(id, trashPath, req.Path)
+		return s.opts.Undo.RecordFileRename(id, req.Path, trashPath)
 	}, entry)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"trash_path": trashPath, "reversible": undoRef != "",
@@ -157,7 +162,7 @@ func (s *Server) handleTrashMove(w http.ResponseWriter, r *http.Request) {
 
 // handleTrashRestore moves an entry back out of the trash box.
 func (s *Server) handleTrashRestore(w http.ResponseWriter, r *http.Request) {
-	if !s.requireFiles(w) {
+	if !s.requireFiles(w, r) {
 		return
 	}
 	user := s.fileUser(w, r)
@@ -174,9 +179,9 @@ func (s *Server) handleTrashRestore(w http.ResponseWriter, r *http.Request) {
 	}
 	dest := strings.TrimSpace(req.Dest)
 	if dest == "" {
-		dest = s.opts.Files.Roots()[0]
+		dest = s.filesystem(r).Roots()[0]
 	}
-	restored, err := s.opts.Files.Restore(req.Path, dest)
+	restored, err := s.filesystem(r).Restore(req.Path, dest)
 	if err != nil {
 		s.writeFmError(w, err)
 		return
@@ -184,7 +189,7 @@ func (s *Server) handleTrashRestore(w http.ResponseWriter, r *http.Request) {
 	entry := s.fileAudit(r, user, models.EventFileCreate, restored, "success",
 		map[string]string{"kind": "restore", "from": req.Path})
 	undoRef := s.fileUndoRef(func(id string) error {
-		return s.opts.Undo.RecordFileRename(id, restored, req.Path)
+		return s.opts.Undo.RecordFileRename(id, req.Path, restored)
 	}, entry)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"path": restored, "reversible": undoRef != "",
@@ -194,19 +199,19 @@ func (s *Server) handleTrashRestore(w http.ResponseWriter, r *http.Request) {
 
 // handleTrashEmpty removes every entry of the trash box.
 func (s *Server) handleTrashEmpty(w http.ResponseWriter, r *http.Request) {
-	if !s.requireFiles(w) {
+	if !s.requireFiles(w, r) {
 		return
 	}
 	user := s.fileUser(w, r)
 	if user == nil {
 		return
 	}
-	removed, err := s.opts.Files.EmptyTrash()
+	removed, err := s.filesystem(r).EmptyTrash()
 	if err != nil {
 		s.writeFmError(w, err)
 		return
 	}
-	entry := s.fileAudit(r, user, models.EventFileDelete, s.opts.Files.TrashDir(),
+	entry := s.fileAudit(r, user, models.EventFileDelete, s.filesystem(r).TrashDir(),
 		"success", map[string]string{"kind": "empty_trash",
 			"count": strconv.Itoa(removed)})
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -216,7 +221,7 @@ func (s *Server) handleTrashEmpty(w http.ResponseWriter, r *http.Request) {
 
 // handleFileTree returns the folder tree under a root (§8.2 klasör ağacı).
 func (s *Server) handleFileTree(w http.ResponseWriter, r *http.Request) {
-	if !s.requireFiles(w) {
+	if !s.requireFiles(w, r) {
 		return
 	}
 	if userFromContext(r) == nil {
@@ -235,7 +240,7 @@ func (s *Server) handleFileTree(w http.ResponseWriter, r *http.Request) {
 			depth = n
 		}
 	}
-	nodes, err := s.opts.Files.Tree(path, depth, 2000)
+	nodes, err := s.filesystem(r).Tree(path, depth, 2000)
 	if err != nil {
 		s.writeFmError(w, err)
 		return
@@ -245,14 +250,14 @@ func (s *Server) handleFileTree(w http.ResponseWriter, r *http.Request) {
 
 // handleFileStat returns metadata for one path.
 func (s *Server) handleFileStat(w http.ResponseWriter, r *http.Request) {
-	if !s.requireFiles(w) {
+	if !s.requireFiles(w, r) {
 		return
 	}
 	if userFromContext(r) == nil {
 		writeError(w, http.StatusUnauthorized, "authentication required")
 		return
 	}
-	entry, err := s.opts.Files.Stat(r.URL.Query().Get("path"))
+	entry, err := s.filesystem(r).Stat(r.URL.Query().Get("path"))
 	if err != nil {
 		s.writeFmError(w, err)
 		return
@@ -262,7 +267,7 @@ func (s *Server) handleFileStat(w http.ResponseWriter, r *http.Request) {
 
 // handleFileRead returns the full (size-capped) content of a file for editing.
 func (s *Server) handleFileRead(w http.ResponseWriter, r *http.Request) {
-	if !s.requireFiles(w) {
+	if !s.requireFiles(w, r) {
 		return
 	}
 	if userFromContext(r) == nil {
@@ -270,12 +275,12 @@ func (s *Server) handleFileRead(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := r.URL.Query().Get("path")
-	data, partial, err := s.opts.Files.Read(path, s.opts.Files.Limits().MaxEditBytes)
+	data, partial, err := s.filesystem(r).Read(path, s.filesystem(r).Limits().MaxEditBytes)
 	if err != nil {
 		s.writeFmError(w, err)
 		return
 	}
-	entry, err := s.opts.Files.Stat(path)
+	entry, err := s.filesystem(r).Stat(path)
 	if err != nil {
 		s.writeFmError(w, err)
 		return

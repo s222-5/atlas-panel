@@ -22,7 +22,7 @@ type fileChownRequest struct {
 
 // handleFileChmod changes permission bits (checkboxes UI, §8.2).
 func (s *Server) handleFileChmod(w http.ResponseWriter, r *http.Request) {
-	if !s.requireFiles(w) {
+	if !s.requireFiles(w, r) {
 		return
 	}
 	user := s.fileUser(w, r)
@@ -39,12 +39,12 @@ func (s *Server) handleFileChmod(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid mode (want octal like 0644)")
 		return
 	}
-	before, err := s.opts.Files.Stat(req.Path)
+	before, err := s.filesystem(r).Stat(req.Path)
 	if err != nil {
 		s.writeFmError(w, err)
 		return
 	}
-	if err := s.opts.Files.Chmod(req.Path, os.FileMode(modeVal)); err != nil {
+	if err := s.filesystem(r).Chmod(req.Path, os.FileMode(modeVal)); err != nil {
 		s.writeFmError(w, err)
 		return
 	}
@@ -65,7 +65,7 @@ func (s *Server) handleFileChmod(w http.ResponseWriter, r *http.Request) {
 
 // handleFileChown changes ownership (OS permissions decide success).
 func (s *Server) handleFileChown(w http.ResponseWriter, r *http.Request) {
-	if !s.requireFiles(w) {
+	if !s.requireFiles(w, r) {
 		return
 	}
 	user := s.fileUser(w, r)
@@ -77,12 +77,12 @@ func (s *Server) handleFileChown(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	before, err := s.opts.Files.Stat(req.Path)
+	before, err := s.filesystem(r).Stat(req.Path)
 	if err != nil {
 		s.writeFmError(w, err)
 		return
 	}
-	if err := s.opts.Files.Chown(req.Path, req.UID, req.GID); err != nil {
+	if err := s.filesystem(r).Chown(req.Path, req.UID, req.GID); err != nil {
 		s.writeFmError(w, err)
 		return
 	}
@@ -101,7 +101,7 @@ func (s *Server) handleFileChown(w http.ResponseWriter, r *http.Request) {
 
 // handleFileSearch performs a bounded name search under a directory.
 func (s *Server) handleFileSearch(w http.ResponseWriter, r *http.Request) {
-	if !s.requireFiles(w) {
+	if !s.requireFiles(w, r) {
 		return
 	}
 	if userFromContext(r) == nil {
@@ -113,7 +113,7 @@ func (s *Server) handleFileSearch(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "path and q are required")
 		return
 	}
-	entries, err := s.opts.Files.Search(q.Get("path"), q.Get("q"), 6)
+	entries, err := s.filesystem(r).Search(q.Get("path"), q.Get("q"), 6)
 	if err != nil {
 		s.writeFmError(w, err)
 		return

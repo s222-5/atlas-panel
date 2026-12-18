@@ -1,16 +1,13 @@
 // Dashboard View — Modern system overview with live sparklines & quick actions
 import { api } from '../core/api.js';
 import { t, format, getLanguage } from '../core/i18n.js';
+import { serviceStatus, serviceStatusTag } from '../core/service-status.js';
 import { navigate } from '../core/router.js';
 
 const METRICS_POLL_MS = 5000;
 let metricsTimer = null;
 
-// Sparkline history buffers (stores last 13 values: 0 to 100)
-const cpuHistory = [20, 16, 18, 10, 14, 8, 12, 18, 9, 13, 7, 12, 10];
-const memHistory = [14, 13, 12, 11, 10, 9, 9, 10, 11, 10, 10, 9, 9];
-const diskHistory = [18, 17, 16, 15, 14, 14, 15, 14, 14, 14, 14, 14, 14];
-const netHistory = [22, 14, 20, 6, 16, 12, 20, 8, 18, 10, 16, 6, 14];
+const HISTORY_LIMIT = 13;
 
 function generatePoints(values, maxVal = 100) {
   const width = 120;
@@ -27,7 +24,10 @@ function generatePoints(values, maxVal = 100) {
 }
 
 export async function mount(container) {
+  // History begins with actual samples and is scoped to this dashboard visit.
+  const cpuHistory = [], memHistory = [], diskHistory = [], netHistory = [];
   container.innerHTML = `
+    <p id="dash-metrics-error" class="error" role="status" hidden></p>
     <!-- Top System Metrics Row -->
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px;">
       <!-- CPU Card -->
@@ -62,7 +62,7 @@ export async function mount(container) {
       <div class="cd">
         <div style="display: flex; justify-content: space-between; align-items: center;">
           <span class="lbl">${t('dash.disk', 'Disk')}</span>
-          <span id="dash-disk-mount" class="mono mu" style="font-size: 12px;">/ (ext4)</span>
+          <span id="dash-disk-mount" class="mono mu" style="font-size: 12px;">—</span>
         </div>
         <div id="dash-disk-value" style="font-size: 30px; font-weight: 600; letter-spacing: -.02em; margin: 8px 0;">—</div>
         <svg id="dash-disk-chart" viewBox="0 0 120 28" preserveAspectRatio="none" style="width: 100%; height: 28px; display: block; margin-bottom: 8px;" aria-hidden="true">
@@ -135,11 +135,14 @@ export async function mount(container) {
   container.querySelector('#dash-btn-files')?.addEventListener('click', () => navigate('files'));
   container.querySelector('#dash-view-activity')?.addEventListener('click', () => navigate('activity'));
 
+  const metricsError = container.querySelector('#dash-metrics-error');
+  const sBox = container.querySelector('#dash-services-list');
+  const aBox = container.querySelector('#dash-activity-list');
+
   // Load Services preview
   try {
     const data = await api('/api/services');
     const list = Array.isArray(data.services) ? data.services.slice(0, 5) : [];
-    const sBox = container.querySelector('#dash-services-list');
     if (sBox) {
       if (!list.length) {
         sBox.innerHTML = `<div class="mu" style="font-size: 13px; padding: 16px 20px;">${t('services.empty', 'No services found.')}</div>`;
@@ -148,33 +151,34 @@ export async function mount(container) {
         list.forEach((u) => {
           const row = document.createElement('div');
           row.className = 'row';
-          const isRunning = !!u.active;
-          const statusTag = isRunning
-            ? `<span class="tag ok" style="width: 88px;"><span class="dot"></span>${t('services.running', 'Running')}</span>`
-            : `<span class="tag er" style="width: 88px;"><span class="dot"></span>${t('services.stopped', 'Stopped')}</span>`;
+          const status = serviceStatus(u);
 
           row.innerHTML = `
-            ${statusTag}
             <div style="flex: 1; min-width: 140px;">
-              <div class="mono" style="font-weight: 500;">${u.name}</div>
-              <div class="mu" style="font-size: 13px;">${u.description || (u.enabled ? t('services.enabled', 'enabled') : t('services.disabled', 'disabled'))}</div>
+              <div class="mono" style="font-weight: 500;"></div>
+              <div class="mu" style="font-size: 13px;"></div>
             </div>
-            <span class="mu mono" style="font-size: 12px;">${isRunning ? 'up' : 'inactive'}</span>
+            <span class="mu mono" style="font-size: 12px;"></span>
           `;
+          row.prepend(serviceStatusTag(u));
+          row.querySelector('span.mu.mono').textContent = status.state;
+          row.querySelector('div.mono').textContent = u.name;
+          row.querySelector('div.mu').textContent = u.description ||
+            (u.enabled ? t('services.enabled', 'enabled') : t('services.disabled', 'disabled'));
           sBox.appendChild(row);
         });
       }
     }
   } catch {
-    const sBox = container.querySelector('#dash-services-list');
-    if (sBox) sBox.innerHTML = `<div class="mu" style="font-size: 13px; padding: 16px 20px;">${t('services.empty', 'No services found.')}</div>`;
+    if (sBox) sBox.innerHTML = `<div class="error" role="status" style="font-size: 13px; padding: 16px 20px;">${t('dash.servicesUnavailable', 'Services could not be loaded.')}</div>`;
   }
+
+  if (!metricsError.isConnected) return;
 
   // Load Recent Activity preview
   try {
     const data = await api('/api/audit?page=1&page_size=3');
     const entries = Array.isArray(data.entries) ? data.entries : [];
-    const aBox = container.querySelector('#dash-activity-list');
     if (aBox) {
       if (!entries.length) {
         aBox.innerHTML = `<div class="mu" style="font-size: 13px; padding: 16px 20px;">${t('activity.empty', 'No activity yet.')}</div>`;
@@ -192,18 +196,19 @@ export async function mount(container) {
           row.innerHTML = `
             <span class="${tagClass}">${statusLabel}</span>
             <div style="flex: 1; min-width: 0;">
-              <div class="mono" style="font-size: 13px;">${e.event_code}</div>
-              <div class="mu" style="font-size: 12px;">${e.username} → ${e.target || '—'}</div>
+              <div class="mono" style="font-size: 13px;"></div>
+              <div class="mu" style="font-size: 12px;"></div>
             </div>
             <span class="mu" style="font-size: 12px;">${timeStr}</span>
           `;
+          row.querySelector('div.mono').textContent = e.event_code;
+          row.querySelector('div.mu').textContent = `${e.username} → ${e.target || '—'}`;
           aBox.appendChild(row);
         });
       }
     }
   } catch {
-    const aBox = container.querySelector('#dash-activity-list');
-    if (aBox) aBox.innerHTML = `<div class="mu" style="font-size: 13px; padding: 16px 20px;">${t('dash.hint', 'Activity will appear here.')}</div>`;
+    if (aBox) aBox.innerHTML = `<div class="error" role="status" style="font-size: 13px; padding: 16px 20px;">${t('dash.activityUnavailable', 'Recent activity could not be loaded.')}</div>`;
   }
 
   // --- Metrics Polling & Dynamic Sparkline Updates ---
@@ -219,19 +224,31 @@ export async function mount(container) {
     return Array.isArray(disks) ? (disks.find((d) => d.path === '/') || disks[0] || null) : null;
   }
   function netRate(net, field) {
-    return Array.isArray(net) ? net.reduce((s, n) => s + (Number(n[field]) || 0), 0) : 0;
+    if (!Array.isArray(net) || !net.length || !net.every(n => Number.isFinite(n[field]) && n[field] >= 0)) return null;
+    return net.reduce((s, n) => s + n[field], 0);
   }
   function updateChart(svgId, buffer, newVal, maxVal = 100) {
-    buffer.shift();
-    buffer.push(newVal || 0);
+    if (Number.isFinite(newVal)) {
+      buffer.push(newVal);
+      if (buffer.length > HISTORY_LIMIT) buffer.shift();
+    } else {
+      // Do not plot missing observations as zero or bridge missing intervals.
+      buffer.length = 0;
+    }
     const polyline = container.querySelector(`#${svgId} polyline`);
     if (polyline) polyline.setAttribute('points', generatePoints(buffer, maxVal));
   }
 
   async function fetchMetrics() {
     try {
-      applyMetrics(await api('/api/system/metrics'));
-    } catch {}
+      const sample = await api('/api/system/metrics');
+      if (!metricsError.isConnected) return;
+      applyMetrics(sample);
+      metricsError.hidden = true;
+    } catch {
+      metricsError.textContent = t('dash.metricsUnavailable', 'Live metrics could not be refreshed. Retrying…');
+      metricsError.hidden = false;
+    }
   }
 
   function applyMetrics(d) {
@@ -244,7 +261,7 @@ export async function mount(container) {
     const cpuPct = Number.isFinite(cpu.percent) ? Math.round(cpu.percent) : null;
     set('dash-cpu-value', cpuPct === null ? '—' : cpuPct + '%');
     bar('dash-cpu', cpuPct);
-    updateChart('dash-cpu-chart', cpuHistory, cpuPct || 0, 100);
+    updateChart('dash-cpu-chart', cpuHistory, cpuPct, 100);
 
     const load1 = Number.isFinite(cpu.load1) ? cpu.load1.toFixed(2) : '—';
     set('dash-cpu-detail', `load ${load1}`);
@@ -256,7 +273,7 @@ export async function mount(container) {
     const memPct = Number.isFinite(mem.percent) ? Math.round(mem.percent) : null;
     set('dash-memory-value', memPct === null ? '—' : memPct + '%');
     bar('dash-memory', memPct);
-    updateChart('dash-memory-chart', memHistory, memPct || 0, 100);
+    updateChart('dash-memory-chart', memHistory, memPct, 100);
     if (mem.total_bytes && mem.used_bytes != null) {
       set('dash-memory-used', `${formatGB(mem.used_bytes)} of ${formatGB(mem.total_bytes)} used`);
     }
@@ -266,7 +283,7 @@ export async function mount(container) {
     const diskPct = disk && Number.isFinite(disk.percent) ? Math.round(disk.percent) : null;
     set('dash-disk-value', diskPct === null ? '—' : diskPct + '%');
     bar('dash-disk', diskPct);
-    updateChart('dash-disk-chart', diskHistory, diskPct || 0, 100);
+    updateChart('dash-disk-chart', diskHistory, diskPct, 100);
     if (disk && disk.total_bytes && disk.used_bytes != null) {
       set('dash-disk-used', `${formatGB(disk.used_bytes)} of ${formatGB(disk.total_bytes)} used`);
       if (disk.path) set('dash-disk-mount', disk.path + (disk.fs_type ? ` (${disk.fs_type})` : ''));
@@ -282,13 +299,15 @@ export async function mount(container) {
     if (net[0]?.name) {
       set('dash-network-iface', net[0].name);
     }
-    const netTotalMb = ((rx + tx) * 8) / 1e6;
-    bar('dash-network', Math.min(100, (netTotalMb / 100) * 100));
+    const netTotalMb = rx === null || tx === null ? null : ((rx + tx) * 8) / 1e6;
+    bar('dash-network', netTotalMb);
     updateChart('dash-network-chart', netHistory, netTotalMb, 100);
   }
 
-  fetchMetrics();
-  metricsTimer = setInterval(fetchMetrics, METRICS_POLL_MS);
+  if (metricsError.isConnected) {
+    fetchMetrics();
+    metricsTimer = setInterval(fetchMetrics, METRICS_POLL_MS);
+  }
 }
 
 function formatRelativeTime(iso) {

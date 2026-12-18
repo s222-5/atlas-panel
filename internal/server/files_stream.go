@@ -12,7 +12,7 @@ import (
 // handleFileStream streams a file with HTTP Range support (Accept-Ranges: bytes,
 // 206 Partial Content). Used for video/audio seeking and media players.
 func (s *Server) handleFileStream(w http.ResponseWriter, r *http.Request) {
-	if !s.requireFiles(w) {
+	if !s.requireFiles(w, r) {
 		return
 	}
 	user := s.fileUser(w, r)
@@ -25,7 +25,7 @@ func (s *Server) handleFileStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	f, info, err := s.opts.Files.Open(path)
+	f, info, err := s.filesystem(r).Open(path)
 	if err != nil {
 		s.writeFmError(w, err)
 		return

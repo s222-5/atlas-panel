@@ -150,3 +150,14 @@ func TestImportMapTargetsExist(t *testing.T) {
 		}
 	}
 }
+
+// The embedded UI must not request the external font stylesheet blocked by CSP.
+func TestNoExternalFontStylesheet(t *testing.T) {
+	html, err := fs.ReadFile(FS, "index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(html), "fonts.googleapis.com") || strings.Contains(string(html), "fonts.gstatic.com") {
+		t.Fatal("embedded UI must use local font fallbacks")
+	}
+}

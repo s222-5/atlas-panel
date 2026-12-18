@@ -62,43 +62,32 @@ func TestMeTOTPFlow(t *testing.T) {
 	ts, setup, _ := newTestEnv(t)
 	suSession, csrf := completeSetup(t, ts, setup)
 
-	// 1. Setup -> returns secret, uri, recovery_codes
+	// Enrollment returns the authenticator secret. Recovery codes are
+	// generated and handed out only after a successful enrollment.
 	resp := doReq(t, http.MethodGet, ts.URL+"/api/me/totp/setup", "",
 		[]*http.Cookie{suSession, csrf}, csrf.Value)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("totp setup: got %d, want 200", resp.StatusCode)
 	}
-	var setupResp struct {
-		Secret        string   `json:"secret"`
-		URI           string   `json:"uri"`
-		RecoveryCodes []string `json:"recovery_codes"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&setupResp); err != nil {
-		t.Fatalf("decode totp setup: %v", err)
-	}
-	if setupResp.Secret == "" || len(setupResp.RecoveryCodes) != 8 {
-		t.Fatalf("invalid totp setup response: %+v", setupResp)
+	setupResp := readBody(t, resp)
+	if setupResp["secret"] == "" || setupResp["uri"] == "" || setupResp["recovery_codes"] != nil {
+		t.Fatalf("unexpected TOTP setup response fields")
 	}
 
-	// 2. Enable with invalid code -> 400
-	enableBody := map[string]any{
-		"secret":         setupResp.Secret,
-		"code":           "000000",
-		"recovery_codes": setupResp.RecoveryCodes,
-	}
-	b, _ := json.Marshal(enableBody)
+	b, _ := json.Marshal(map[string]any{"secret": setupResp["secret"], "code": "invalid"})
 	resp = doReq(t, http.MethodPost, ts.URL+"/api/me/totp/enable", string(b),
 		[]*http.Cookie{suSession, csrf}, csrf.Value)
-	// Unless 000000 happens to be valid (1 in a million), expect 400
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("enable with invalid code: got %d, want 400", resp.StatusCode)
 	}
 
-	// 3. Recovery codes endpoint is accessible even before TOTP enabled
 	resp = doReq(t, http.MethodGet, ts.URL+"/api/me/totp/codes", "",
 		[]*http.Cookie{suSession, csrf}, csrf.Value)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("get totp codes: got %d, want 200", resp.StatusCode)
+	}
+	if body := readBody(t, resp); body["recovery_codes"] != nil {
+		t.Fatal("reading MFA status must not reveal recovery codes")
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io/fs"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/atlas-panel/atlas/internal/audit"
@@ -80,11 +81,12 @@ func (s *Server) handleMePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	before := *user
 	user.PasswordHash = hash
 	user.Salt = ""
 	user.UpdatedAt = time.Now().UTC()
 
-	if err := s.opts.Store.UpdateUser(*user); err != nil {
+	if err := s.opts.Store.UpdateUserIfUnchanged(before, *user); err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to update password")
 		return
 	}
@@ -121,23 +123,13 @@ func (s *Server) handleMeTOTPSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	uri := auth.GenerateTOTPURI(secret, user.Username, "Atlas")
-	codes, err := auth.GenerateRecoveryCodes(8)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "failed to generate recovery codes")
-		return
-	}
-
-	writeJSON(w, http.StatusOK, map[string]any{
-		"secret":         secret,
-		"uri":            uri,
-		"recovery_codes": codes,
-	})
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]string{"secret": secret, "uri": uri})
 }
 
 type enableTOTPReq struct {
-	Secret        string   `json:"secret"`
-	Code          string   `json:"code"`
-	RecoveryCodes []string `json:"recovery_codes"`
+	Secret string `json:"secret"`
+	Code   string `json:"code"`
 }
 
 func (s *Server) handleMeTOTPEnable(w http.ResponseWriter, r *http.Request) {
@@ -163,14 +155,20 @@ func (s *Server) handleMeTOTPEnable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if user.TOTPEnabled {
+		writeError(w, http.StatusConflict, "two-factor authentication is already enabled")
+		return
+	}
+	before := *user
 	user.TOTPSecret = req.Secret
 	user.TOTPEnabled = true
-	if len(req.RecoveryCodes) > 0 {
-		user.RecoveryCodes = req.RecoveryCodes
+	codes, err := setNewRecoveryCodes(user)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to generate recovery codes")
+		return
 	}
-	user.UpdatedAt = time.Now().UTC()
 
-	if err := s.opts.Store.UpdateUser(*user); err != nil {
+	if err := s.opts.Store.UpdateUserIfUnchanged(before, *user); err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to enable totp")
 		return
 	}
@@ -186,7 +184,8 @@ func (s *Server) handleMeTOTPEnable(w http.ResponseWriter, r *http.Request) {
 		},
 	})
 
-	writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "recovery_codes": codes})
 }
 
 type disableTOTPReq struct {
@@ -216,12 +215,13 @@ func (s *Server) handleMeTOTPDisable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	before := *user
 	user.TOTPSecret = ""
 	user.TOTPEnabled = false
 	user.RecoveryCodes = nil
 	user.UpdatedAt = time.Now().UTC()
 
-	if err := s.opts.Store.UpdateUser(*user); err != nil {
+	if err := s.opts.Store.UpdateUserIfUnchanged(before, *user); err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to disable totp")
 		return
 	}
@@ -252,15 +252,70 @@ func (s *Server) handleMeTOTPCodes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	codes := user.RecoveryCodes
-	if codes == nil {
-		codes = []string{}
-	}
-
+	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, map[string]any{
-		"totp_enabled":   user.TOTPEnabled,
-		"recovery_codes": codes,
+		"totp_enabled": user.TOTPEnabled,
+		"remaining":    len(user.RecoveryCodes),
 	})
+}
+
+func (s *Server) handleMeRotateTOTPCodes(w http.ResponseWriter, r *http.Request) {
+	sess := userFromContext(r)
+	user, err := s.opts.Store.GetUserByID(sess.UserID)
+	if err != nil || !user.TOTPEnabled {
+		writeError(w, http.StatusForbidden, "two-factor authentication is required")
+		return
+	}
+	var req struct {
+		Password string `json:"password"`
+		Code     string `json:"code"`
+	}
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	key := clientIP(r) + "|recovery|" + user.ID
+	if allowed, retry := s.limiter.allowed(key); !allowed {
+		w.Header().Set("Retry-After", strconv.Itoa(int(retry.Seconds())))
+		writeError(w, http.StatusTooManyRequests, "too many failed attempts, try again later")
+		return
+	}
+	if !auth.VerifyPassword(req.Password, user.PasswordHash, user.Salt) || !auth.ValidateTOTP(user.TOTPSecret, req.Code) {
+		s.limiter.fail(key)
+		writeError(w, http.StatusForbidden, "invalid credentials")
+		return
+	}
+	before := *user
+	codes, err := setNewRecoveryCodes(user)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to generate recovery codes")
+		return
+	}
+	if err := s.opts.Store.UpdateUserIfUnchanged(before, *user); err != nil {
+		writeError(w, http.StatusConflict, "account changed, try again")
+		return
+	}
+	s.limiter.reset(key)
+	s.auditLog(r, audit.LogEntry{
+		UserID: user.ID, Username: user.Username, Target: user.Username,
+		EventCode: models.EventUserModify, Status: "success",
+		Params: map[string]string{"action": "rotate_recovery_codes"},
+	})
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]any{"recovery_codes": codes})
+}
+
+func setNewRecoveryCodes(user *models.User) ([]string, error) {
+	codes, err := auth.GenerateRecoveryCodes(8)
+	if err != nil {
+		return nil, err
+	}
+	user.RecoveryCodes = make([]string, len(codes))
+	for i, code := range codes {
+		user.RecoveryCodes[i] = auth.RecoveryCodeDigest(user.TOTPSecret, code)
+	}
+	user.UpdatedAt = time.Now().UTC()
+	return codes, nil
 }
 
 // handleIndex serves the SPA shell.

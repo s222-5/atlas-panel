@@ -210,3 +210,54 @@ func TestActionRejectsInvalidInput(t *testing.T) {
 		t.Errorf("missing unit: err = %v, want not found", err)
 	}
 }
+
+func TestListKeepsStoppedServiceAfterSystemdUnloadsIt(t *testing.T) {
+	m := NewManager(func(_ context.Context, _ string, args ...string) ([]byte, error) {
+		if args[0] == "list-units" {
+			return []byte("running.service loaded active running Running\n"), nil
+		}
+		return []byte("running.service enabled enabled\nstopped.service disabled enabled\nstatic.service static -\nalias.service alias -\nworker@.service disabled enabled\n"), nil
+	})
+	units, err := m.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(units) != 3 || !units[0].Active || !units[0].Enabled || units[1].Name != "stopped.service" || units[1].ActiveState != "inactive" || units[1].Enabled || units[2].Name != "static.service" || units[2].LoadState != "unloaded" {
+		t.Fatalf("unexpected services: %+v", units)
+	}
+}
+
+func TestUnitFileBusAndFallback(t *testing.T) {
+	for _, tc := range []struct {
+		name, reply string
+		fallback    bool
+	}{
+		{"native", `{"type":"a(ss)","data":[[["/etc/systemd/system/test.service","enabled"],["/etc/systemd/system/alias.service","alias"]]]}`, false},
+		{"unsupported", "", true},
+		{"invalid", `{"type":"a(ss)","data":[[["bad"]]]}`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := 0
+			m := NewManager(func(_ context.Context, name string, args ...string) ([]byte, error) {
+				if name != "systemctl" {
+					t.Fatal(name)
+				}
+				if args[0] == "list-units" {
+					return nil, nil
+				}
+				files++
+				return []byte("test.service enabled"), nil
+			})
+			m.bus = func(_ context.Context, name string, args ...string) ([]byte, error) {
+				if name != "busctl" || args[len(args)-1] != "*.service" {
+					t.Fatal("unexpected bus command")
+				}
+				return []byte(tc.reply), nil
+			}
+			units, err := m.List(context.Background())
+			if err != nil || len(units) != 1 || units[0].Name != "test.service" || !units[0].Enabled || units[0].Active || (files > 0) != tc.fallback {
+				t.Fatalf("units=%v fallback calls=%d err=%v", units, files, err)
+			}
+		})
+	}
+}

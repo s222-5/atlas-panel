@@ -15,6 +15,10 @@ export function getState() {
   return state;
 }
 
+export function canUseRootMode(user = state.user) {
+  return user?.role === 'admin' || user?.role === 'superuser';
+}
+
 export function setState(patch) {
   Object.assign(state, patch);
   notify();

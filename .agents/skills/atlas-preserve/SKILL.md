@@ -1,8 +1,10 @@
 ---
 name: atlas-preserve
-description: Preserve existing Atlas behavior when editing, refactoring, fixing bugs, redesigning or adding features.
+description: Map callers, contracts and existing tests before a change.
 ---
 
-# atlas-preserve
+# Preserve existing behavior before editing Atlas
 
-Read AGENTS.md. Inspect status and diff; map callers, routes, tests and affected contracts. Record passing, failing and unverified baseline behavior; run relevant tests. Add characterization tests for missing coverage. Preserve security, IPC, audit, undo and storage invariants unless a scoped fix requires change. Keep unrelated files untouched; compare before/after and disclose gaps.
+Read the repository root [AGENTS.md](../../../AGENTS.md) first.
+
+Check the working tree and identify unrelated edits. Trace the affected route through its callers and tests using docs/engineering-map.md. Record the current behavior, including existing failures. Preserve access checks, IPC validation, audit records and undo semantics. Treat a confirmed defect as a regression case. Compare the final diff with the requested scope.

@@ -126,6 +126,8 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.provisionWorkspace(r.Context(), newUser.ID)
+
 	s.auditLog(r, audit.LogEntry{
 		UserID:    currUser.ID,
 		Username:  currUser.Username,
@@ -190,11 +192,12 @@ func (s *Server) handleUserRole(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	before := *target
 	oldRole := target.Role
 	target.Role = req.Role
 	target.UpdatedAt = time.Now().UTC()
 
-	if err := s.opts.Store.UpdateUser(*target); err != nil {
+	if err := s.opts.Store.UpdateUserIfUnchanged(before, *target); err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to update role")
 		return
 	}
@@ -255,11 +258,12 @@ func (s *Server) handleUserPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	before := *target
 	target.PasswordHash = hash
 	target.Salt = ""
 	target.UpdatedAt = time.Now().UTC()
 
-	if err := s.opts.Store.UpdateUser(*target); err != nil {
+	if err := s.opts.Store.UpdateUserIfUnchanged(before, *target); err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to update password")
 		return
 	}

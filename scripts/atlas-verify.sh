@@ -1,6 +1,10 @@
 #!/bin/sh
 set -eu
 cd "$(git rev-parse --show-toplevel)"
+python3 -m json.tool docs/examples/atlas-hooks.json > /dev/null
+for hook in .githooks/pre-commit .githooks/pre-push; do
+  sh -n "$hook"
+done
 git diff --check
 git diff --cached --check
 unformatted=$(git ls-files -z -- '*.go' ':!vendor/**' ':!web/vendor/**' ':!atlas-fixed/vendor/**' | xargs -0 gofmt -l)

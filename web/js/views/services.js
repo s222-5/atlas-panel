@@ -1,13 +1,16 @@
 // Services View — systemd unit controls, status, root protection & reversible undo
 import { api } from '../core/api.js';
 import { t, format } from '../core/i18n.js';
-import { getState, subscribe } from '../core/state.js';
+import { serviceStatusTag } from '../core/service-status.js';
+import { canUseRootMode, getState, subscribe } from '../core/state.js';
 
 let lastUndoAuditId = null;
 let unsubscribeState = null;
+const pendingLists = new WeakMap();
 
 export async function mount(container) {
-  const isRoot = getState().rootMode.active;
+  const canUseRoot = canUseRootMode();
+  const isRoot = canUseRoot && getState().rootMode.active;
 
   container.innerHTML = `
     <div style="display: flex; flex-direction: column; gap: 20px;">
@@ -17,8 +20,10 @@ export async function mount(container) {
           <rect x="4" y="11" width="16" height="10" rx="2"></rect>
           <path d="M8 11V7a4 4 0 0 1 8 0v4"></path>
         </svg>
-        <span style="flex: 1; min-width: 240px;">${t('services.rootRequiredNotice', 'Service actions need root mode. Enter root mode to start, stop, restart, enable or disable a service.')}</span>
-        <button type="button" id="services-btn-root" class="bt r sm">${t('root.enable', 'Enter root mode')}</button>
+        <span style="flex: 1; min-width: 240px;">${canUseRoot
+          ? t('services.rootRequiredNotice', 'Service actions need root mode. Enter root mode to start, stop, restart, enable or disable a service.')
+          : t('services.adminRequired', 'An administrator or superuser can manage these services.')}</span>
+        <button type="button" id="services-btn-root" class="bt r sm" ${canUseRoot ? '' : 'hidden'}>${t('root.enable', 'Enter root mode')}</button>
       </div>
 
       <!-- Services Flush Card -->
@@ -47,7 +52,7 @@ export async function mount(container) {
   `;
 
   // Bind Header Controls
-  container.querySelector('#services-refresh')?.addEventListener('click', () => loadServices(container));
+  container.querySelector('#services-refresh')?.addEventListener('click', () => loadServices(container, true));
   container.querySelector('#services-btn-root')?.addEventListener('click', () => {
     document.getElementById('root-modal').hidden = false;
   });
@@ -91,10 +96,11 @@ export async function mount(container) {
 
   // Subscribe to live root state changes
   unsubscribeState = subscribe((st) => {
+    const active = canUseRootMode(st.user) && st.rootMode.active;
     const warn = container.querySelector('#services-root-warning');
-    if (warn) warn.style.display = st.rootMode.active ? 'none' : 'flex';
+    if (warn) warn.style.display = active ? 'none' : 'flex';
     container.querySelectorAll('#services-list .bt').forEach((b) => {
-      b.disabled = !st.rootMode.active;
+      b.disabled = !active;
     });
   });
 
@@ -109,36 +115,39 @@ function showError(container, msg) {
   }
 }
 
-async function loadServices(container) {
+async function loadServices(container, manualRefresh = false) {
   const box = container.querySelector('#services-list');
   if (!box) return;
+  // Only repeated refresh clicks can share work. A mutation always starts
+  // a new request and supersedes any pre-mutation response.
+  if (manualRefresh && pendingLists.has(box)) return;
+  const request = Symbol();
+  pendingLists.set(box, request);
   showError(container, '');
 
   try {
     const data = await api('/api/services');
+    if (pendingLists.get(box) !== request || !box.isConnected) return;
     const list = Array.isArray(data.services) ? data.services : [];
     if (!list.length) {
       box.innerHTML = `<div class="mu" style="font-size: 13px; padding: 16px 20px;">${t('services.empty', 'No services found.')}</div>`;
       return;
     }
     box.innerHTML = '';
-    const isRoot = getState().rootMode.active;
+    const isRoot = canUseRootMode() && getState().rootMode.active;
     for (const u of list) {
       box.appendChild(renderServiceRow(u, isRoot));
     }
   } catch (err) {
-    showError(container, err.message);
+    if (pendingLists.get(box) === request && box.isConnected) showError(container, err.message);
+  } finally {
+    if (pendingLists.get(box) === request) pendingLists.delete(box);
   }
 }
 
 function renderServiceRow(u, isRoot) {
   const row = document.createElement('div');
   row.className = 'row';
-
-  const isRunning = !!u.active;
-  const statusTag = isRunning
-    ? `<span class="tag ok" style="width: 88px;"><span class="dot"></span>${t('services.running', 'Running')}</span>`
-    : `<span class="tag er" style="width: 88px;"><span class="dot"></span>${t('services.stopped', 'Stopped')}</span>`;
 
   const info = document.createElement('div');
   info.style.flex = '1';
@@ -173,8 +182,7 @@ function renderServiceRow(u, isRoot) {
     actions.appendChild(b);
   }
 
-  row.innerHTML = statusTag;
-  row.append(info, actions);
+  row.append(serviceStatusTag(u), info, actions);
   return row;
 }
 

@@ -309,3 +309,23 @@ func GenerateToken(byteLen int) string {
 	}
 	return hex.EncodeToString(b)
 }
+
+// RecoveryCodeDigest is the stored form of a one-time MFA recovery code.
+func RecoveryCodeDigest(secret, code string) string {
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte(strings.ToUpper(strings.TrimSpace(code))))
+	return "hmac-sha256:" + hex.EncodeToString(mac.Sum(nil))
+}
+
+// MatchRecoveryCode accepts previously issued plaintext codes until they are
+// consumed or the user regenerates the set.
+func MatchRecoveryCode(secret, candidate, stored string) bool {
+	candidate = strings.ToUpper(strings.TrimSpace(candidate))
+	if len(candidate) != 8 {
+		return false
+	}
+	if strings.HasPrefix(stored, "hmac-sha256:") {
+		candidate = RecoveryCodeDigest(secret, candidate)
+	}
+	return subtle.ConstantTimeCompare([]byte(candidate), []byte(stored)) == 1
+}

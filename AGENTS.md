@@ -19,6 +19,17 @@ The maintainer's immediate goal is to fix existing defects without changing unre
 - Read relevant implementation, tests and callers; consult ATLAS_DEVELOPER_AND_AI_GUIDE.md, the project design document, CLAUDE.md and README.md. They may be stale; distinguish intended behavior, actual implementation and known bugs. Never freeze a security defect as a contract. Report material contradictions.
 - Code identifiers, comments and API errors in English; communicate with the maintainer in Turkish unless requested otherwise.
 
+### Task guides
+
+Start with the [engineering map](docs/engineering-map.md) to locate the code and tests. Choose the guide that fits the task. These guides supplement the approval rules and verification gates below.
+
+- [Preserve existing behavior before editing Atlas](.agents/skills/atlas-preserve/SKILL.md)
+- [Fix a reproducible Atlas defect](.agents/skills/atlas-repair/SKILL.md)
+- [Review an Atlas change](.agents/skills/atlas-review/SKILL.md)
+- [Check Atlas security boundaries](.agents/skills/atlas-security/SKILL.md)
+- [Maintain the Atlas interface](.agents/skills/atlas-ui/SKILL.md)
+- [Implement an approved Atlas enhancement](.agents/skills/atlas-develop/SKILL.md)
+
 ## 3. Mandatory workflow and Git safety
 
 1. Inspect git status, relevant code, callers, tests and existing user edits. Preserve unrelated changes.
@@ -114,9 +125,3 @@ Ready for review means the requested behavior is implemented, applicable regress
 Every report includes changed files and reasons; preserved behavior; exact checks and pass/fail/not-run results; existing vs newly introduced failures; assumptions, risks and limitations; rollback or restore steps when relevant.
 
 Protect existing functionality and data over speed.
-
-## 10. Project skills and hooks
-
-Use .agents/skills/atlas-preserve before executable changes and select atlas-repair, atlas-develop, atlas-ui or atlas-security for the task; use atlas-review before submission. Skills are subordinate to stabilization and approval rules above. Optional third-party security skills may supplement this workflow only after availability and trust are verified.
-
-Use scripts/atlas-verify.sh for local verification. Existing Atlas CI remains the application gate; Atlas guardrails CI independently checks hooks. Read docs/atlas-agent-guardrails.md for opt-in setup. Hooks are not a sandbox or a substitute for branch protection and tests.

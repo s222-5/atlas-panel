@@ -2,20 +2,36 @@
 """Advisory lifecycle guards, not a security sandbox."""
 import json
 import re
+import shlex
 import subprocess
 import sys
 
 PATTERNS = (
     r"\bgit\s+reset\b[^\n;]*--hard\b",
     r"\bgit\s+clean\b[^\n;]*\s-[a-zA-Z]*f",
-    r"\bgit\s+push\b[^\n;]*(?:--force\b|\s-f\b|\bmain\b)",
     r"\bsudo\s",
     r"\bsystemctl\s+(?:start|stop|restart|enable|disable)\b",
-    r"\bgit\s+push\b[^\n;]*--delete\b",
 )
 
+def risky_push(command):
+    """Check simple literal pushes. Git's pre-push hook sees resolved refs."""
+    for match in re.finditer(r"\bgit\s+push\b([^\n;&|]*)", command):
+        try:
+            args = shlex.split(match.group(1))
+        except ValueError:
+            return True
+        for arg in args:
+            if arg.startswith(("--force", "--delete", "--mirror", "--prune", "+", ":")):
+                return True
+            if re.fullmatch(r"-[A-Za-z]*[fd][A-Za-z]*", arg):
+                return True
+            if arg.rsplit(":", 1)[-1] in ("main", "refs/heads/main"):
+                return True
+    return False
+
+
 def denied(command):
-    return any(re.search(pattern, command) for pattern in PATTERNS)
+    return risky_push(command) or any(re.search(pattern, command) for pattern in PATTERNS)
 
 def status():
     result = subprocess.run(["git", "status", "--short"], capture_output=True,
@@ -40,7 +56,7 @@ def main():
         if status():
             output("PostToolUse", "Review scoped diff; run targeted tests after edits and full verification before submission.")
     elif mode == "stop":
-        if status() and not event.get("stop_hook_active"):
+        if not event.get("stop_hook_active") and status():
             print(json.dumps({"decision": "block", "reason": "Check scoped diff and verification results; report tests actually run and remaining blockers. Then finish without unrelated edits."}))
     return 0
 

@@ -220,6 +220,29 @@ func (s *Store) CreateRootSession(rs models.RootSession) error {
 	return nil
 }
 
+// ReplaceRootSession ends the user's previous grants and records the new one atomically.
+func (s *Store) ReplaceRootSession(rs models.RootSession) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("db: begin root session replacement: %w", err)
+	}
+	defer tx.Rollback()
+
+	if _, err := endRootSessions(tx, rs.UserID); err != nil {
+		return fmt.Errorf("db: end previous root sessions: %w", err)
+	}
+	if err := insertRoot(tx, rs); err != nil {
+		return fmt.Errorf("db: create replacement root session: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("db: commit root session replacement: %w", err)
+	}
+	return nil
+}
+
 func (s *Store) GetActiveRootSession(userID string) (*models.RootSession, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -240,9 +263,7 @@ func (s *Store) EndRootSession(userID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	ok, err := affected(s.db.Exec(`UPDATE root_sessions SET active = 0 WHERE rowid = (
-		SELECT rowid FROM root_sessions WHERE user_id = ? AND active = 1
-		ORDER BY rowid LIMIT 1)`, userID))
+	ok, err := endRootSessions(s.db, userID)
 	if err != nil {
 		return fmt.Errorf("db: end root session: %w", err)
 	}
@@ -250,6 +271,10 @@ func (s *Store) EndRootSession(userID string) error {
 		return ErrNotFound
 	}
 	return nil
+}
+
+func endRootSessions(ex execer, userID string) (bool, error) {
+	return affected(ex.Exec(`UPDATE root_sessions SET active = 0 WHERE user_id = ? AND active = 1`, userID))
 }
 
 func (s *Store) CleanExpiredRootSessions() error {

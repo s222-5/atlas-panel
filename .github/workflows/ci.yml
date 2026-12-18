@@ -7,6 +7,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+env:
+  GOTOOLCHAIN: local
+  GOMAXPROCS: "2"
+
 permissions:
   contents: read
 
@@ -15,6 +19,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  guardrails:
+    name: Contributor checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Validate optional hook configuration
+        run: python3 -m json.tool docs/examples/atlas-hooks.json > /dev/null
+      - name: Check shell syntax
+        run: |
+          sh -n scripts/atlas-verify.sh
+          sh -n .githooks/pre-commit
+          sh -n .githooks/pre-push
+      - name: Test agent and Git hook policies
+        run: python3 -B -m unittest discover -s scripts -p 'test_atlas_agent_hook.py'
+
   verify:
     name: Atlas Verification
     runs-on: ubuntu-latest
@@ -59,8 +81,45 @@ jobs:
             printf 'Checking %s\n' "$file"
             node --input-type=module --check < "$file"
           done < <(find web/js -type f -name '*.js' -print0)
+      - name: Test helper startup ordering
+        run: python3 scripts/test-helper-readiness.py
       - name: Linux build
         if: success() || failure()
         env:
           CGO_ENABLED: '0'
         run: go build ./...
+
+      - name: Scan Linux preview source and binary
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.8.0
+          bash scripts/verify-preview.sh
+
+  browser:
+    name: Browser regressions
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - name: Install locked browser test dependencies
+        working-directory: e2e
+        run: npm ci --ignore-scripts
+      - name: Audit locked browser test dependencies
+        working-directory: e2e
+        run: npm audit --registry=https://registry.npmjs.org
+      - name: Install test Chromium
+        working-directory: e2e
+        run: npx --no-install playwright install --with-deps --only-shell chromium
+      - name: Run isolated browser regressions
+        working-directory: e2e
+        run: npm test

@@ -388,7 +388,10 @@ func TestUndoEntriesLifecycle(t *testing.T) {
 
 	// ActiveBlobHashes: undone entries are excluded; an expired-but-not-yet-
 	// cleaned entry still counts until CleanExpiredUndoEntries runs.
-	refs := s.ActiveBlobHashes()
+	refs, err := s.ActiveBlobHashes()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if refs["hash-active"] {
 		t.Fatal("undone entry's blob must not be referenced")
 	}

@@ -1,17 +1,15 @@
--- Atlas Panel — SQLite schema (Step 3-C reference).
+-- Atlas Panel — SQLite schema reference.
 --
--- This file is documentation: step C copies it into the schema bootstrap of
--- internal/db (SQLite store, modernc.org/sqlite, CGO-free). Nothing imports
--- it yet. Times are stored as RFC3339Nano TEXT in UTC — the exact format the
--- JSON files already round-trip, which keeps the step-D migration a plain
--- copy. Map/slice fields (params, recovery_codes, metadata) are JSON TEXT.
+-- The application applies schemaDDL from internal/db/schema.go on startup.
+-- Timestamps use RFC3339Nano TEXT in UTC. Map and slice fields (params,
+-- recovery_codes, metadata) are JSON TEXT.
 --
 -- Connection pragmas (applied on open):
 --   PRAGMA journal_mode = WAL;
 --   PRAGMA foreign_keys = ON;
 --   PRAGMA busy_timeout = 5000;
 
--- Single-row schema marker; the step-D migration runs exactly once.
+-- Single-row marker for the one-time migration from JSON storage.
 CREATE TABLE IF NOT EXISTS schema_version (
     version INTEGER NOT NULL
 );
@@ -89,13 +87,30 @@ CREATE TABLE IF NOT EXISTS undo_entries (
     expires_at        TEXT NOT NULL,
     undone            INTEGER NOT NULL DEFAULT 0  -- 0/1
 );
-CREATE UNIQUE INDEX IF NOT EXISTS idx_undo_audit ON undo_entries (audit_log_id);
+CREATE INDEX IF NOT EXISTS idx_undo_entries_audit ON undo_entries (audit_log_id);
+DROP INDEX IF EXISTS idx_undo_audit;
 CREATE INDEX IF NOT EXISTS idx_undo_created ON undo_entries (created_at);
 
--- Blob index. The blob CONTENT stays on disk, content-addressed under
--- data/undo/<first-two-hex>/<sha256> (unchanged layout, undo.BlobStore); this
--- table is only the index/refcount that makes retention cleanup (engine
--- Cleanup) cheap instead of a full directory walk.
+CREATE TABLE IF NOT EXISTS undo_requests (
+    id                TEXT PRIMARY KEY,
+    audit_log_id      TEXT NOT NULL,
+    requester_id      TEXT NOT NULL,
+    requester_name    TEXT NOT NULL DEFAULT '',
+    reason            TEXT NOT NULL DEFAULT '',
+    status            TEXT NOT NULL DEFAULT 'pending',
+    strategy          TEXT NOT NULL DEFAULT 'cancel',
+    decided_by        TEXT NOT NULL DEFAULT '',
+    decided_at        TEXT NOT NULL DEFAULT '',
+    decision_note     TEXT NOT NULL DEFAULT '',
+    created_at        TEXT NOT NULL,
+    decided_expires_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_undo_requests_status ON undo_requests (status);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_undo_requests_pending
+    ON undo_requests (audit_log_id) WHERE status = 'pending';
+DROP INDEX IF EXISTS idx_undo_requests_auditlog;
+
+-- Blob contents are stored on disk under undo/<first-two-hex>/<sha256>.
 CREATE TABLE IF NOT EXISTS blobs (
     blob_hash  TEXT PRIMARY KEY, -- sha256 hex, matches the file name
     size_bytes INTEGER NOT NULL,

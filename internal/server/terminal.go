@@ -5,6 +5,9 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
+	"strings"
+	"time"
 
 	"github.com/atlas-panel/atlas/internal/audit"
 	"github.com/atlas-panel/atlas/internal/models"
@@ -19,19 +22,12 @@ type wsControlMessage struct {
 
 // handleTerminalWS handles WebSocket connections for interactive PTY sessions (design doc §8.5).
 func (s *Server) handleTerminalWS(w http.ResponseWriter, r *http.Request) {
-	// Authenticate via session cookie or query token
-	var token string
-	if c, err := r.Cookie(sessionCookie); err == nil && c.Value != "" {
-		token = c.Value
-	}
-	if token == "" {
-		token = r.URL.Query().Get("token")
-	}
-
-	if token == "" {
+	cookie, err := r.Cookie(sessionCookie)
+	if err != nil || cookie.Value == "" {
 		http.Error(w, "authentication required", http.StatusUnauthorized)
 		return
 	}
+	token := cookie.Value
 
 	sess, err := s.opts.Sessions.ValidateSession(token)
 	if err != nil {
@@ -42,6 +38,12 @@ func (s *Server) handleTerminalWS(w http.ResponseWriter, r *http.Request) {
 	user, err := s.opts.Store.GetUserByID(sess.UserID)
 	if err != nil {
 		http.Error(w, "unknown user", http.StatusUnauthorized)
+		return
+	}
+
+	origin, err := url.Parse(r.Header.Get("Origin"))
+	if err != nil || origin.Scheme != "https" || !strings.EqualFold(origin.Host, r.Host) || origin.User != nil || origin.Path != "" {
+		http.Error(w, "WebSocket origin denied", http.StatusForbidden)
 		return
 	}
 
@@ -57,13 +59,17 @@ func (s *Server) handleTerminalWS(w http.ResponseWriter, r *http.Request) {
 	}
 	defer ws.Close()
 
-	// Spawn shell: always a user shell. Interactive root shell via sudo is
-	// intentionally NOT supported — privileged operations go through the
-	// root helper over signed IPC (two-process model), not an interactive
-	// root TTY. isRoot is still audited but does not escalate the PTY.
-	cmdArgs := []string{"/bin/bash", "-l"}
-
-	ptySess, err := terminal.NewCommandSession(cmdArgs, nil, terminal.Winsize{Rows: 24, Cols: 80})
+	var ptySess interface {
+		io.ReadWriteCloser
+		Resize(terminal.Winsize) error
+	}
+	if s.opts.Workspaces != nil {
+		if _, err = s.ensureWorkspace(r.Context(), user.ID); err == nil {
+			ptySess, err = s.opts.Workspaces.OpenShell(r.Context(), user.ID, user.Username)
+		}
+	} else {
+		ptySess, err = terminal.NewCommandSession([]string{"/bin/bash", "-l"}, nil, terminal.Winsize{Rows: 24, Cols: 80})
+	}
 	if err != nil {
 		log.Printf("terminal: pty spawn error: %v", err)
 		_ = ws.WriteMessage(terminal.OpcodeText, []byte("\r\n[Atlas Panel] Failed to spawn PTY: "+err.Error()+"\r\n"))
@@ -97,6 +103,28 @@ func (s *Server) handleTerminalWS(w http.ResponseWriter, r *http.Request) {
 			Target:    "pty",
 			Status:    "success",
 		})
+	}()
+
+	closed := make(chan struct{})
+	defer close(closed)
+	go func() {
+		ticker := time.NewTicker(5 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-closed:
+				return
+			case <-ticker.C:
+				current, err := s.opts.Store.GetSession(token)
+				now := time.Now()
+				if err != nil || !now.Before(current.ExpiresAt) ||
+					(s.opts.Cfg.InactivityTimeout > 0 && now.Sub(current.LastActivityAt) > s.opts.Cfg.InactivityTimeout) {
+					_ = ptySess.Close()
+					_ = ws.Close()
+					return
+				}
+			}
+		}
 	}()
 
 	// Goroutine 1: PTY Output -> WebSocket Client
@@ -135,6 +163,12 @@ func (s *Server) handleTerminalWS(w http.ResponseWriter, r *http.Request) {
 				}
 				continue
 			}
+		}
+
+		// Record real terminal activity without allowing the idle monitor to
+		// keep an unattended session alive indefinitely.
+		if _, err := s.opts.Sessions.ValidateSession(token); err != nil {
+			break
 		}
 
 		// Raw terminal input
