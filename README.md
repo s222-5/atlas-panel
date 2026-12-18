@@ -1,57 +1,37 @@
-# Atlas Panel
+# <img src="docs/media/atlas-logo.png" width="44" height="44" alt="" align="absmiddle"> Atlas Panel
 
-**Your entire Linux server. One simple dashboard.**
+**Manage a Linux server in your browser. Undo supported changes from the activity log.**
 
-Manage services, browse files, monitor resources, access the terminal and undo supported changes — all from your browser.
+[Install](docs/install.md) · [Install with AI](docs/install.md#install-with-an-ai-assistant) · [22-second demo](docs/media/atlas-demo-en.mp4?raw=true) · [Technical overview](docs/README.md#technical-overview) · [Türkçe](README.tr.md)
 
-Open source · Self-hosted · Single binary · [MIT](LICENSE)
+## Was the wrong service stopped? Who stopped it?
 
-[Watch the 22-second demo](docs/media/atlas-demo-en.mp4?raw=true) · [Try it on a Linux VM](#try-atlas) · [Türkçe](README.tr.md)
+Your site goes down during maintenance. Atlas shows `nginx.service` as inactive. If someone stopped it through the panel, a superuser can see which account did it and when.
 
-[![Atlas Panel showing an undo preview for a systemd service](docs/media/atlas-demo.jpg)](docs/media/atlas-demo-en.mp4?raw=true)
+Choose **Undo** on a reversible entry and check the service name in the preview. When you confirm, Atlas asks systemd to start the service. Check the result in Services.
 
-The demo follows one real workflow. Stop a test service, find the action in the activity log and restore its previous state.
+![Atlas showing the Undo confirmation for a test service](docs/media/atlas-demo.jpg)
 
-## What you can do
-
-- **Run the server.** Check CPU, memory, disk and network usage. Start, stop, restart, enable or disable systemd units.
-- **Work with files and a shell.** Browse, edit and transfer files through an account-specific Linux workspace. Open a browser terminal with that account’s Linux identity.
-- **Review and recover.** See which account made a change. Preview and undo supported file or service actions, including a folder copy recorded as one batch.
-
-Atlas packages Go, SQLite and the web interface in one executable. The panel runs with limited privileges, and a separate helper handles systemd and workspace operations over a signed Unix socket. Service changes require time-limited root mode. [Engineering map](docs/engineering-map.md)
+Atlas runs on a single server. You can also monitor resource usage, edit files and open a terminal in the same panel.
 
 ## Try Atlas
 
-Use a Linux test VM with systemd. Build from the repository root with **Go 1.26.12 or newer**. Linux file workspaces require **Landlock ABI 3 or newer**.
+[**Step-by-step installation**](docs/install.md) · [Download the preview](https://github.com/s222-5/atlas-panel/releases/tag/v0.1.0-preview.1)
 
-```sh
-scripts/build.sh
-sudo scripts/install.sh
-sudo cat /run/atlas-panel-setup/setup.token
-```
+Use an **x86-64 Linux test VM** on your private network. The guide shows how to connect over SSH without exposing the panel to the internet. The package needs no Go installation.
 
-Read the code in a private terminal. It expires after 15 minutes and is removed on use. If setup is incomplete, run `sudo systemctl restart atlas-panel` to replace it.
+**Try Undo without stopping a service.**
 
-Open the VM’s HTTPS address on port `2024`. Use the one-time setup code from this file to create the first administrator. Atlas generates a self-signed certificate by default. Access the panel over a private network or VPN. [Installation and recovery guide](KURULUM.md) · [Example configuration](config.example.yaml)
+1. Choose **Files → New file** and create `test.txt`. Use **Copy** to make a copy named `copy.txt`.
+2. Find the copy operation in **Audit log**. Choose **Undo** and confirm the preview.
+3. Return to Files. The original should still be there and the copy should be gone.
 
-## Preview status
+Make another copy, edit it and save. Choose **Undo** on the **copy** entry again. Atlas shows a conflict when it detects the edit. Choose **Cancel** to keep your edited copy.
 
-Atlas is in early preview. The current milestone is stabilization: reproduce defects, preserve working workflows and verify changes before expanding the feature set. Use a disposable VM for evaluation.
+Keep production data off this preview. The VM needs systemd and Landlock ABI 3+ for file operations.
 
-New file copies, ZIP creation and archive extraction record the content written by the operation. Default Undo stops if that content has changed. Older create records without a usable content digest also stop with a conflict; they are never treated as proof that deletion is safe. Force is an explicit override. Undo does not replace backups or provide an atomic transaction against concurrent external filesystem changes.
+Undo covers supported panel actions only. It cannot reverse terminal commands. Keep separate backups. Service changes require temporary root mode. Use separate accounts because root mode applies across sessions of the same account.
 
-## Contribute
+[Compare panels](docs/README.md#which-panel-fits-your-workflow) · [Documentation](docs/README.md) · [Contribute](CONTRIBUTING.md)
 
-Maintained by [s222-5](https://github.com/s222-5). Reproductions, documentation corrections and focused regression tests are useful contributions. Include the commit you tested and the environment you used so another contributor can repeat your result. English and Turkish reports are welcome.
-
-[Contributing guide](CONTRIBUTING.md) · [Starter tasks](docs/starter-issues.md) · [Open issues](https://github.com/s222-5/atlas-panel/issues) · [Verification](docs/VERIFICATION.md) · [Security reporting](SECURITY.md)
-
-### AI-assisted development
-
-If you use a coding assistant, choose a [task guide](AGENTS.md#task-guides) and find the relevant code and tests in the [engineering map](docs/engineering-map.md). For example, if a stopped service disappears from the list, use the [repair guide](.agents/skills/atlas-repair/SKILL.md) to reproduce it in a test and verify the fix on a disposable Linux VM.
-
-[Optional local checks](docs/atlas-agent-guardrails.md) · [Developer guide in Turkish](ATLAS_DEVELOPER_AND_AI_GUIDE.md)
-
-## License
-
-Atlas's first-party code is available under the [MIT License](LICENSE). Bundled dependencies retain their own licenses; see [third-party notices](THIRD_PARTY_NOTICES.md).
+[Report a bug](https://github.com/s222-5/atlas-panel/issues/new?template=bug_report.yml) · [Security reporting](SECURITY.md) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)

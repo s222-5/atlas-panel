@@ -1,5 +1,7 @@
 # Performance measurement protocol
 
+[Türkçe](PERFORMANCE.tr.md)
+
 Status: no measured benchmark results yet. This document defines repeatable tests, not published claims.
 
 ## Environment

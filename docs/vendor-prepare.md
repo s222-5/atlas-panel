@@ -1,5 +1,7 @@
 # Vendor hazırlığı — xterm.js + CodeMirror 6 (pinned)
 
+[English](vendor-prepare.en.md)
+
 Tasarım kuralı: **runtime'da indirme yok, build adımı yok** (`AGENTS.md`).
 Tarayıcıda çalışacak kütüphaneler bir kez indirilip `web/vendor/` altına
 commit edilir; binary'ye `//go:embed` ile gömülür.

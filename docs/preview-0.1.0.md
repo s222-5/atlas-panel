@@ -1,5 +1,7 @@
 # Atlas Panel v0.1.0-preview.1
 
+[Türkçe](preview-0.1.0.tr.md)
+
 Your entire Linux server. One simple dashboard.
 
 Use a disposable x86-64 Linux VM with systemd and Landlock ABI 3 or newer on a private network. Keep real credentials and production data off the test VM.

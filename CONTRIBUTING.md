@@ -1,5 +1,7 @@
 # Contributing to Atlas Panel
 
+[Türkçe](CONTRIBUTING.tr.md)
+
 Atlas is a Go and SQLite application with an embedded web UI. You can run most Go and browser tests with a temporary local server. Production Linux behavior requires a disposable Linux host with systemd. [Engineering map](docs/engineering-map.md)
 
 ## Run a local panel
@@ -15,17 +17,21 @@ ATLAS_DATA_DIR="$atlas_dev_dir" \
   go run -mod=vendor ./cmd/atlas-panel
 ```
 
-Open [the local panel](https://127.0.0.1:2024) and use the one-time setup token in the data directory’s `setup.token` file. Use a disposable account. The server generates a self-signed certificate for local HTTPS. On Linux the panel selects OS workspaces, which need the helper and Landlock for filesystem operations. Use the Playwright fixture to exercise file management with a temporary workspace on either platform. [Installation guide](KURULUM.md) · [Browser tests](e2e/README.md)
+Open [the local panel](https://127.0.0.1:2024) and use the one-time setup token in the data directory’s `setup.token` file. Use a disposable account. The server generates a self-signed certificate for local HTTPS. On Linux the panel selects OS workspaces, which need the helper and Landlock for filesystem operations. Use the Playwright fixture to exercise file management with a temporary workspace on either platform. [Installation guide](docs/install.md) · [Browser tests](e2e/README.en.md)
 
 ## Pick a task
 
-Start with an [existing issue](https://github.com/s222-5/atlas-panel/issues) or describe the behavior you want to change in the PR. Check [open pull requests](https://github.com/s222-5/atlas-panel/pulls) before starting; a proposed fix may already exist. The [starter issue drafts](docs/starter-issues.md) show how to propose a task with a clear result and a test. Keep unrelated refactors in separate PRs.
+Start with an [existing issue](https://github.com/s222-5/atlas-panel/issues) or describe the behavior you want to change in the PR. Check [open pull requests](https://github.com/s222-5/atlas-panel/pulls) before starting; a proposed fix may already exist. For a small first change, see [starter tasks](docs/starter-issues.md). Keep unrelated refactors in separate PRs.
 
 Atlas is currently focused on stabilization. Useful contributions include a minimal reproduction, a regression test for a confirmed defect, a correction to setup instructions, or clearer English and Turkish text. Discuss changes to privileges, stored data, undo behavior or dependencies with the maintainer before implementing them. Feature requests should describe the user problem and an observable result; they do not imply a release commitment.
 
 Use the [bug report form](https://github.com/s222-5/atlas-panel/issues/new?template=bug_report.yml) for non-sensitive defects. Include the Atlas commit, operating system, reproduction steps and expected versus actual behavior. Use temporary data and remove credentials and host-specific details. English and Turkish reports are welcome.
 
-For AI-assisted work, start with [AGENTS.md](AGENTS.md#task-guides). Give the assistant a reproduction, the expected result and the affected area from the [engineering map](docs/engineering-map.md). Keep credentials and private logs out of the prompt. Review the diff and repeat the relevant checks before submitting. State which checks used a simulated environment.
+## Working with a coding assistant
+
+Start with [AGENTS.md](AGENTS.md#task-guides). Give the assistant a reproduction, the expected result and the affected area from the [engineering map](docs/engineering-map.md). Keep credentials and private logs out of the prompt. Review the diff and repeat the relevant checks before submitting. State which checks used a simulated environment.
+
+[Local checks and optional hooks](docs/atlas-agent-guardrails.md) work independently of the editor. You can contribute without installing hooks or using an assistant.
 
 ## Verify the change
 
@@ -46,7 +52,7 @@ npx --no-install playwright install --only-shell chromium
 npm test
 ```
 
-You can run one test file with `npm test -- files.spec.js`. See the [Playwright guide](e2e/README.md) for system Chrome and Linux browser dependencies.
+You can run one test file with `npm test -- files.spec.js`. See the [Playwright guide](e2e/README.en.md) for system Chrome and Linux browser dependencies.
 
 ## Open a pull request
 

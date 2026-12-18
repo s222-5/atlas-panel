@@ -1,3 +1,5 @@
+<!-- Türkçe: https://github.com/s222-5/atlas-panel/blob/main/.github/pull_request_template.tr.md -->
+
 ## Problem and change
 
 Describe the user-visible problem, why it matters and what this change does. Link the relevant issue, if any.

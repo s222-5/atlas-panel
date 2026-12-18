@@ -1,8 +1,10 @@
 # Changelog
 
+[Türkçe](CHANGELOG.tr.md)
+
 Atlas is in active preview development. No tagged stable release is claimed here.
 
-## 0.1.0-preview.1 (unreleased)
+## [0.1.0-preview.1](https://github.com/s222-5/atlas-panel/releases/tag/v0.1.0-preview.1)
 
 This first preview targets a disposable Linux VM on a private network. It includes changes from [#8](https://github.com/s222-5/atlas-panel/pull/8), [#9](https://github.com/s222-5/atlas-panel/pull/9) and [#2](https://github.com/s222-5/atlas-panel/pull/2).
 

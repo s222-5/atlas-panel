@@ -5,7 +5,9 @@ description: Change Atlas Panel HTTP handlers, authentication, sessions, roles, 
 
 # Change Atlas HTTP or storage behavior
 
-Start at the route in [server.go](../../../internal/server/server.go). Read the [engineering map](../../../docs/engineering-map.md) for identity and state contracts and the [developer guide](../../../ATLAS_DEVELOPER_AND_AI_GUIDE.md) for existing API behavior.
+[Türkçe](SKILL.tr.md)
+
+Start at the route in [server.go](../../../internal/server/server.go). Read the [engineering map](../../../docs/engineering-map.md) for identity and state contracts and the [developer guide](../../../docs/development.md) for existing API behavior.
 
 1. Trace the route's wrappers through the handler to the actor, store and audit entry. The session, the Atlas role and any active root session express distinct authorization checks. Keep owner checks on the server when UI buttons change.
 2. Keep the existing request and response shape for callers unless the task changes it. Verify the altered operation through its normal HTTP route, including the applicable rejection and stored state.

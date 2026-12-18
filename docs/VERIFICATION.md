@@ -1,19 +1,22 @@
 # Verification and evidence
 
+[Türkçe](VERIFICATION.tr.md)
+
 Atlas is an early preview. Record the exact commit, tool versions, environment and command whenever publishing a result. A test discovered by a runner, a successful cross-build and a working production deployment establish different things.
 
 ## Automated gates
 
-[Atlas CI](../.github/workflows/ci.yml) runs two jobs for pull requests to `main` and pushes to `main`:
+[Atlas CI](../.github/workflows/ci.yml) runs three jobs for pull requests to `main` and pushes to `main`:
 
-- **Atlas Verification:** module integrity, first-party Go formatting, static analysis, full Go tests, race detection, JavaScript syntax and a CGO-disabled Linux build.
-- **Browser regressions:** Go from `go.mod`, Node 24, locked npm dependencies and the matching Chromium, followed by the complete Playwright suite.
+- **Contributor checks** validate the optional hook configuration, shell syntax and hook policies.
+- **Atlas Verification** checks Go modules, formatting, static analysis, tests, races, JavaScript syntax and helper startup order. It also builds for Linux with CGO disabled and checks the preview build or packages and verifies a preview build according to the source version.
+- **Browser regressions** install Go from `go.mod`, Node 24 and the locked browser dependencies, audit the dependencies and run the Playwright suite with Chromium.
 
-Use the checks on the exact candidate commit. The preparation work is tracked in [PR #8](https://github.com/s222-5/atlas-panel/pull/8); its latest checks take precedence over a result from an earlier branch revision.
+Check all three jobs on the commit under review. The historical results below apply only to the baseline and fix described in [PR #8](https://github.com/s222-5/atlas-panel/pull/8).
 
 ## Undo regression evidence
 
-The new HTTP regressions were run against unchanged baseline `757718731cd576eaf5d9fad5feef064a0d34f356` using a Go overlay. They reproduced both defects: default Undo could delete a later edit after copy/archive operations, and ZIP creation could overwrite an existing destination. The tests then pass with the integrity fix.
+The HTTP regressions were run against unchanged baseline `757718731cd576eaf5d9fad5feef064a0d34f356` using a Go overlay. They reproduced both defects: default Undo could delete a later edit after copy/archive operations, and ZIP creation could overwrite an existing destination. The tests then passed with the integrity fix.
 
 Relevant tests exercise:
 
@@ -26,7 +29,7 @@ Relevant tests exercise:
 
 The local worker tests invoke the worker's operation and history functions with temporary filesystem roots. They do not prove a deployed process's real UID/GID or Landlock policy. Filesystem checks and mutations are not a single atomic transaction against external concurrent writers.
 
-## Local execution limits observed during preparation
+## Historical test environment for PR #8
 
 The unchanged baseline's full Go 1.26.0 suite was attempted in the preparation environment. Five tests could not create Unix sockets (`operation not permitted`): `TestCallPing`, `TestCallUnknownType`, `TestServiceListAndActionFlow`, `TestServiceActionUndoRoundTrip` and `TestHelperRootGate`. Other packages passed. These are reported as environment failures; they are not silently skipped or treated as successful full-suite verification.
 
@@ -36,7 +39,7 @@ Local compilation in the worktree also needed `-buildvcs=false` because VCS stat
 
 Use a fresh VM with systemd and Landlock ABI 3 or newer. Keep the VM name, commit, OS/kernel, commands, observed outcomes and relevant redacted logs with the release candidate.
 
-1. Follow [installation](../KURULUM.md), verify the panel/helper users and socket ownership, and create two disposable Atlas accounts.
+1. Follow [installation](install.md), verify the panel/helper users and socket ownership, and create two disposable Atlas accounts.
 2. Verify each file worker and terminal uses the intended Linux identity. Exercise allowed operations and denials across both workspaces, including symlinks and archive paths.
 3. Use a disposable systemd unit to verify root-mode entry/expiry, service operations and undo. Never target a real production service for this check.
 4. Verify session revocation and terminal cleanup. Confirm unauthenticated and insufficiently privileged requests cannot perform the corresponding action.

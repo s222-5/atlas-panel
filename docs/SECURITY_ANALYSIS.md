@@ -1,5 +1,7 @@
 # Security review plan and current evidence
 
+[Türkçe](SECURITY_ANALYSIS.tr.md)
+
 Status: partial source review, 2026-12-14. No independent audit or claim of exploit-free operation. Use disposable Linux systems, synthetic accounts and non-production data for verification.
 
 ## Trust boundaries

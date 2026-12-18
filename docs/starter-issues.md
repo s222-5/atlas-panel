@@ -1,12 +1,14 @@
 # Starter tasks
 
-Check [open issues](https://github.com/s222-5/atlas-panel/issues) and [pull requests](https://github.com/s222-5/atlas-panel/pulls) before starting. The previous font, undo-focus and copy-undo defect drafts are addressed by the preparation work in [PR #8](https://github.com/s222-5/atlas-panel/pull/8); do not duplicate them. These are task suggestions, not claims that someone has accepted the work.
+[Türkçe](starter-issues.tr.md)
+
+Check [open issues](https://github.com/s222-5/atlas-panel/issues) and [pull requests](https://github.com/s222-5/atlas-panel/pulls) before starting. These examples illustrate how to scope and verify a contribution. Check whether the task is still needed.
 
 ## Reproduce the installation guide on a disposable Linux VM
 
 **Outcome.** A newcomer can follow the existing guide without undocumented assumptions.
 
-**Scope.** Record the commit, distribution, kernel and systemd versions. Follow [KURULUM.md](../KURULUM.md) on a fresh VM; report exact missing prerequisites, commands or confusing output. Propose a small documentation correction supported by that run. Do not use a production server or infer that one successful VM proves all supported systems.
+**Scope.** Record the commit, distribution, kernel and systemd versions. Follow [installation guide](install.md) on a fresh VM; report exact missing prerequisites, commands or confusing output. Propose a small documentation correction supported by that run. Do not use a production server or infer that one successful VM proves all supported systems.
 
 **Verification.** Another contributor can repeat the corrected step with the supplied environment details.
 

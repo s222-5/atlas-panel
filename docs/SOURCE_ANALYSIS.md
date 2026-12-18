@@ -1,5 +1,7 @@
 # Source analysis — Atlas Panel
 
+[Türkçe](SOURCE_ANALYSIS.tr.md)
+
 Snapshot: 2026-12-14, main commit `757718731cd576eaf5d9fad5feef064a0d34f356`. This is a maintainer-oriented, partial static review, not a complete audit or a production-readiness certificate. This section preserves the historical baseline. The follow-up integrity, UI and CI changes are collected in [PR #8](https://github.com/s222-5/atlas-panel/pull/8); see [current verification evidence](VERIFICATION.md) before treating an item below as still open.
 
 ## Scope and inventory

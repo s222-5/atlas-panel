@@ -1,10 +1,14 @@
 # AGENTS.md — Atlas Panel
 
+[Türkçe](AGENTS.tr.md)
+
 Repository-wide instructions for coding agents and contributors. A passing test suite is necessary but not sufficient evidence of correctness.
+
+For installation requests, follow the [assisted installation guide](docs/install.md#install-with-an-ai-assistant). Identify the target, preserve existing installations and leave first-account setup to the user. Reading the repository does not authorize installation.
 
 ## 1. Current phase: stabilization
 
-The maintainer's immediate goal is to fix existing defects without changing unrelated working functionality. The next planned phase is a UI redesign, but only the maintainer may authorize its start.
+Focus on confirmed defects and preserve existing workflows. A UI redesign requires separate maintainer approval.
 
 - Allowed now: confirmed bug, security, and performance fixes; regression/integration tests; CI safeguards; accurate documentation.
 - Do not add product features, redesign the UI, replace technologies, perform speculative refactors, or change working behavior unrelated to the task without explicit approval.
@@ -16,8 +20,8 @@ The maintainer's immediate goal is to fix existing defects without changing unre
 
 - Linux/systemd server management panel; Go toolchain and module path as specified in go.mod; embedded framework-free ES modules and SQLite. Preserve single-server, single-binary, low-resource, offline-runtime operation and CGO_ENABLED=0 production builds.
 - No new dependencies, runtime CDN, telemetry, frontend framework, external service or toolchain upgrade without approval.
-- Read relevant implementation, tests and callers; consult ATLAS_DEVELOPER_AND_AI_GUIDE.md, the project design document, CLAUDE.md and README.md. They may be stale; distinguish intended behavior, actual implementation and known bugs. Never freeze a security defect as a contract. Report material contradictions.
-- Code identifiers, comments and API errors in English; communicate with the maintainer in Turkish unless requested otherwise.
+- Check the implementation, callers and tests against the [README](README.md), [engineering map](docs/engineering-map.md) and [technical reference](docs/development.md). Report discrepancies. Distinguish intended behavior from existing defects.
+- Use English for code identifiers, comments and API errors. Communicate with the maintainer in Turkish unless requested otherwise.
 
 ### Task guides
 
@@ -29,6 +33,11 @@ Start with the [engineering map](docs/engineering-map.md) to locate the code and
 - [Check Atlas security boundaries](.agents/skills/atlas-security/SKILL.md)
 - [Maintain the Atlas interface](.agents/skills/atlas-ui/SKILL.md)
 - [Implement an approved Atlas enhancement](.agents/skills/atlas-develop/SKILL.md)
+
+- [HTTP and storage](.agents/skills/atlas-backend/SKILL.md)
+- [Linux workspaces and helper](.agents/skills/atlas-linux-workspace/SKILL.md)
+- [Audit and undo](.agents/skills/atlas-undo/SKILL.md)
+- [Embedded UI and browser tests](.agents/skills/atlas-web/SKILL.md)
 
 ## 3. Mandatory workflow and Git safety
 
@@ -94,6 +103,8 @@ These are intended invariants, not claims that every current implementation alre
 Use deterministic tests and isolated fixtures. Add meaningful assertions rather than chasing arbitrary coverage percentages.
 
 ## 8. Verification gates
+
+For documentation-only edits, review the diff, relative links, commands and claims against the implementation. Follow [CONTRIBUTING.md](CONTRIBUTING.md) and report checks not run. For executable changes, apply the gates below.
 
 Run from the repository root, using the Go version in go.mod:
 

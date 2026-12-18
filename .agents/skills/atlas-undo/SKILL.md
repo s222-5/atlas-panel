@@ -5,6 +5,8 @@ description: Change Atlas Panel audit actions, undo recording, batch undo, confl
 
 # Change Atlas audit and undo behavior
 
+[Türkçe](SKILL.tr.md)
+
 Trace the original mutation, audit entry, undo metadata, preview and execution. Start with the [undo HTTP handlers](../../../internal/server/audit_undo.go), [engine](../../../internal/undo/undo.go) and [store](../../../internal/db/undo.go). Read the undo section of the [engineering map](../../../docs/engineering-map.md#undo-and-filesystem-effects).
 
 - Preserve actor ownership and the root gate for service undo and redo. Keep the original account's filesystem authority in the production worker.
