@@ -1,8 +1,10 @@
 # Atlas Panel
 
-**Linux sunucunu tarayıcıdan yönet. Neyin değiştiğini gör. Desteklenen işlemleri geri al.**
+**Linux sunucunun tamamı tek bir sade panelde.**
 
-Atlas Panel, tek bir Linux sunucusu için kendi sunucunda çalıştırabileceğin bir yönetim paneli. Sistem durumunu izle, systemd servislerini yönet, dosyaları düzenle ve aynı arayüzden terminal aç. Bir değişikliği geri alman gerektiğinde denetim kaydında işlemi kimin yaptığını ve geri almanın neleri etkileyeceğini görebilirsin.
+Tarayıcından servisleri yönet, dosyalara göz at, kaynak kullanımını izle, terminali aç ve desteklenen değişiklikleri geri al.
+
+Açık kaynak · Kendi sunucunda çalışır · Tek çalıştırılabilir dosya · [MIT](LICENSE)
 
 [22 saniyelik demoyu izle](docs/media/atlas-demo-tr.mp4?raw=true) · [Linux VM’de dene](#atlası-dene) · [English](README.md)
 
@@ -20,15 +22,17 @@ Atlas, Go uygulamasını, SQLite’ı ve web arayüzünü tek bir çalıştırı
 
 ## Atlas’ı dene
 
-systemd kullanan bir Linux test VM’si kullan. Depo kökünden derlemek için **Go 1.26 veya üzeri**, Linux dosya çalışma alanları için **Landlock ABI 3 veya üzeri** gerekir.
+systemd kullanan bir Linux test VM’si kullan. Depo kökünden derlemek için **Go 1.26.12 veya üzeri**, Linux dosya çalışma alanları için **Landlock ABI 3 veya üzeri** gerekir.
 
 ```sh
 scripts/build.sh
 sudo scripts/install.sh
-sudo journalctl -u atlas-panel -n 50 --no-pager
+sudo cat /run/atlas-panel-setup/setup.token
 ```
 
-VM’nin `2024` portundaki HTTPS adresini aç. İlk yöneticiyi oluşturmak için panel günlüğündeki tek kullanımlık kurulum kodunu gir. Atlas varsayılan olarak kendinden imzalı bir sertifika üretir. Panele özel ağ veya VPN üzerinden eriş. [Kurulum ve hesap kurtarma](KURULUM.md) · [Örnek yapılandırma](config.example.yaml)
+Kodu özel bir terminalde okuyun. Kod 15 dakika geçerlidir ve kullanıldığında silinir. Kurulum yarım kaldıysa `sudo systemctl restart atlas-panel` ile yeni kod alın.
+
+VM’nin `2024` portundaki HTTPS adresini aç. İlk yöneticiyi oluşturmak için bu dosyadaki tek kullanımlık kurulum kodunu gir. Atlas varsayılan olarak kendinden imzalı bir sertifika üretir. Panele özel ağ veya VPN üzerinden eriş. [Kurulum ve hesap kurtarma](KURULUM.md) · [Örnek yapılandırma](config.example.yaml)
 
 ## Önizleme durumu
 
@@ -36,18 +40,17 @@ Atlas erken önizleme aşamasında. Şimdiki hedef kararlılık: hataları yenid
 
 Yeni dosya kopyalama, ZIP oluşturma ve arşiv açma işlemleri yazılan içeriğin özetini kaydeder. Varsayılan geri alma, içerik sonradan değişmişse durur. Kullanılabilir içerik özeti olmayan eski oluşturma kayıtları da çakışma verir; bu kayıtlar dosyanın güvenle silinebileceği anlamına gelmez. Zorla uygulama açık bir geçersiz kılma seçimidir. Geri alma, yedeklerin yerine geçmez ve dış süreçlerin eşzamanlı dosya değişikliklerine karşı atomik işlem garantisi sağlamaz.
 
-### Güncel bakım öncelikleri
-
-- **Dosya geçmişinin bütünlüğü:** geri almada sonradan yapılan düzenlemeleri korumak; hem yerel hem Linux çalışma alanı yolunu doğrulamak.
-- **Tarayıcı regresyonları:** kurulum, dosya, servis ve klavye erişimi akışlarını tekrar üretilebilir testlerle denemek.
-- **Linux kurulumu:** hesap yalıtımını, yardımcı süreç izinlerini, kurulum ve kurtarmayı geçici test sistemlerinde doğrulamak.
-- **Katkıya başlamak:** tekrar üretilebilir hata bildirimlerini, belgeleri ve küçük, incelenebilir düzeltmeleri geliştirmek.
-
 ## Katkıda bulun
 
 Projenin bakımını [s222-5](https://github.com/s222-5) yürütüyor. Hataları yeniden üretmek, belgeleri düzeltmek ve odaklı regresyon testleri eklemek yararlı katkılardır. Başka bir katkıcının sonucunu tekrarlayabilmesi için denediğin commit’i ve ortamı belirt. İngilizce ve Türkçe bildirimler kabul edilir.
 
 [Katkı rehberi](CONTRIBUTING.md) · [Başlangıç görevleri](docs/starter-issues.md) · [Açık konular](https://github.com/s222-5/atlas-panel/issues) · [Doğrulama](docs/VERIFICATION.md) · [Güvenlik bildirimi](SECURITY.md)
+
+### Yapay zekâ destekli geliştirme
+
+Bir kodlama asistanıyla çalışıyorsan önce [görev rehberlerinden](AGENTS.md#task-guides) uygun olanı seç. [Mühendislik haritası](docs/engineering-map.md) ilgili kodu ve testleri gösterir. Örneğin durdurulan bir servis listeden kayboluyorsa [hata düzeltme rehberiyle](.agents/skills/atlas-repair/SKILL.md) başla. Testte hatayı yeniden üret ve sonucu geçici bir Linux sanal makinesinde doğrula.
+
+[İsteğe bağlı yerel kontroller](docs/atlas-agent-guardrails.md) · [Geliştirici rehberi](ATLAS_DEVELOPER_AND_AI_GUIDE.md)
 
 ## Lisans
 

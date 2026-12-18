@@ -1,6 +1,6 @@
 {
   "setup.title": "First-time setup",
-  "setup.hint": "Enter the one-time token printed in the server terminal, then choose a username and a password of at least 12 characters.",
+  "setup.hint": "Enter the one-time token from the setup file, then choose a username and a password of at least 12 characters.",
   "setup.token": "Setup token",
   "setup.username": "Username",
   "setup.password": "Password (min. 12 characters)",

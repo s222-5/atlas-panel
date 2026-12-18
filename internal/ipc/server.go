@@ -12,6 +12,8 @@ import (
 	"os"
 	"sync"
 	"time"
+
+	"github.com/atlas-panel/atlas/internal/readiness"
 )
 
 // maxRequestBytes caps a single request line to protect the helper from
@@ -95,7 +97,12 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	s.mu.Unlock()
 
 	if err := os.Chmod(s.path, 0660); err != nil {
-		log.Printf("ipc: chmod socket: %v", err)
+		ln.Close()
+		return fmt.Errorf("ipc: chmod socket: %w", err)
+	}
+	if err := readiness.Ready(); err != nil {
+		ln.Close()
+		return fmt.Errorf("ipc: notify: %w", err)
 	}
 
 	go func() {

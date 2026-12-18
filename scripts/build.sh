@@ -3,6 +3,7 @@
 # Usage: scripts/build.sh          (output: dist/atlas-panel)
 #        OUT=bin/atlas scripts/build.sh
 set -euo pipefail
+export GOTOOLCHAIN=local
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 OUT="${OUT:-dist/atlas-panel}"

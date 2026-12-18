@@ -110,13 +110,14 @@ func runPanel() {
 	defer store.Close()
 
 	setup := auth.NewSetupManager(store, cfg.DataDir)
-	if !setup.IsSetupComplete() {
-		if token, err := setup.GenerateSetupToken(); err == nil {
-			fmt.Printf("\nAtlas first-run setup.\nOpen the panel and use this one-time token:\n\n    %s\n\n", token)
-		} else {
-			log.Printf("panel: setup token: %v", err)
-		}
+	runtimeDir := os.Getenv("ATLAS_SETUP_DIR")
+	if runtimeDir == "" {
+		runtimeDir = cfg.DataDir
 	}
+	if err := setup.PrepareSetup(runtimeDir); err != nil {
+		log.Fatal("panel: setup initialization failed")
+	}
+	defer setup.Close()
 
 	sessions := auth.NewSessionManager(store, cfg.SessionLifetime, cfg.InactivityTimeout)
 	auditLogger := audit.NewLogger(store)

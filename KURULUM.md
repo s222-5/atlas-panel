@@ -6,7 +6,7 @@
 | --- | --- |
 | Sistem | Linux ve systemd |
 | Dosya çalışma alanları | Landlock ABI 3 veya üzeri |
-| Derleme | Go 1.26 veya üzeri. Önceden derlenmiş ikiliyle sunucuda Go gerekmez. |
+| Derleme | Go 1.26.12 veya üzeri. Önceden derlenmiş ikiliyle sunucuda Go gerekmez. |
 | Ağ | Panel için varsayılan HTTPS adresi `:2024`. SSH, uzaktan kurulum için kullanılabilir. |
 
 Panel tek bir sunucuyu yönetir. HTTPS erişimini sunucunun özel ağı veya VPN üzerinden sağlayın.
@@ -42,10 +42,12 @@ sudo env BIN="$PWD/dist/atlas-panel-linux-amd64" scripts/install.sh
 
 ```sh
 sudo systemctl status atlas-panel atlas-panel-helper
-sudo journalctl -u atlas-panel -n 50 --no-pager
+sudo cat /run/atlas-panel-setup/setup.token
 ```
 
-`https://<SUNUCU_ADRESI>:2024` adresini açın. İlk süper kullanıcıyı oluşturmak için panel günlüğündeki tek kullanımlık kurulum kodunu, bir kullanıcı adı ve parola girin. Panel, özel bir TLS sertifikası ve anahtarı verilmediyse kendinden imzalı bir sertifika üretir.
+Kodu özel bir terminalde okuyun. Kod 15 dakika geçerlidir ve kullanıldığında silinir. Kurulum yarım kaldıysa `sudo systemctl restart atlas-panel` ile yeni kod alın.
+
+`https://<SUNUCU_ADRESI>:2024` adresini açın. İlk süper kullanıcıyı oluşturmak için bu dosyadaki tek kullanımlık kurulum kodunu, bir kullanıcı adı ve parola girin. Panel, özel bir TLS sertifikası ve anahtarı verilmediyse kendinden imzalı bir sertifika üretir.
 
 ## Yapılandırma
 
@@ -102,3 +104,8 @@ Etkileşimli komut `RESET` onayını ister. Geçici bir parola ve kurtarma kodla
 | `/var/run/atlas-panel/` | systemd tarafından oluşturulan IPC soketi dizini |
 | `/etc/systemd/system/atlas-panel.service` | Web paneli |
 | `/etc/systemd/system/atlas-panel-helper.service` | Root yetkili yardımcı süreç |
+
+
+### Servisleri yeniden başlatma
+
+Paneli yeniden başlatmak için `sudo systemctl restart atlas-panel` yeterlidir. Kalıcı IPC anahtarını veya ikiliyi değiştirdiğinizde iki servisi birlikte `sudo systemctl restart atlas-panel atlas-panel-helper` ile başlatın. Paneli tamamen durdurmak helper’ı da durdurur. Soğuk açılışta iki servisin de hazır olduğunu kontrol edin. Her servis 30 saniyede en fazla 10 başlangıç kabul eder. Bu sınır aşılırsa önce arızayı inceleyin. Sorunu giderdikten ve pencere geçtikten sonra iki servisi birlikte başlatın.

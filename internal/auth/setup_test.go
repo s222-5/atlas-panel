@@ -1,8 +1,12 @@
 package auth
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/atlas-panel/atlas/internal/db"
 	"github.com/atlas-panel/atlas/internal/models"
@@ -27,7 +31,7 @@ func TestSetupTokenOneTimeFlow(t *testing.T) {
 	}
 	words := strings.Split(token, "-")
 	if len(words) != 6 {
-		t.Fatalf("token %q has %d words, want 6", token, len(words))
+		t.Fatalf("token has %d words, want 6", len(words))
 	}
 
 	// A wrong token does not burn the real one.
@@ -83,4 +87,113 @@ func TestIsSetupCompleteAndCreateSuperuser(t *testing.T) {
 	if _, err := sm.CreateSuperuser("ADMIN", "another-pass"); err != db.ErrAlreadyExists {
 		t.Fatalf("duplicate superuser = %v, want ErrAlreadyExists", err)
 	}
+}
+
+func TestSetupTokenConcurrentConsumption(t *testing.T) {
+	sm, _ := newSetupEnv(t)
+	token, err := sm.GenerateSetupToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	results := make(chan bool, 32)
+	for range cap(results) {
+		go func() { results <- sm.ValidateSetupToken(token) }()
+	}
+	wins := 0
+	for range cap(results) {
+		if <-results {
+			wins++
+		}
+	}
+	if wins != 1 {
+		t.Fatalf("accepted %d times", wins)
+	}
+}
+
+func TestSetupDeliveryLifecycle(t *testing.T) {
+	sm, _ := newSetupEnv(t)
+	defer sm.Close()
+	path := filepath.Join(sm.dataDir, "setup.token")
+	read := func() string {
+		if err := sm.PrepareSetup(sm.dataDir); err != nil {
+			t.Fatal(err)
+		}
+		st, err := os.Stat(path)
+		if err != nil || st.Mode().Perm() != 0600 {
+			t.Fatal("unsafe setup delivery")
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(string(data))
+	}
+	absent := func() {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatal("delivery not removed")
+		}
+	}
+	old := read()
+	next := read()
+	if sm.ValidateSetupToken(old) {
+		t.Fatal("old token accepted")
+	}
+	sm.mu.Lock()
+	sm.deadline = time.Now()
+	sm.mu.Unlock()
+	if sm.ValidateSetupToken(next) {
+		t.Fatal("expired token accepted")
+	}
+	absent()
+	if !sm.ValidateSetupToken(read()) {
+		t.Fatal("fresh token rejected")
+	}
+	absent()
+	if _, err := sm.CreateSuperuser("admin", "test-only-password"); err != nil {
+		t.Fatal(err)
+	}
+	if err := sm.PrepareSetup(sm.dataDir); err != nil {
+		t.Fatal(err)
+	}
+	absent()
+}
+
+func TestRuntimeSetupPermissions(t *testing.T) {
+	sm, _ := newSetupEnv(t)
+	defer sm.Close()
+	dir := t.TempDir()
+	if err := sm.PrepareSetup(dir); err != nil {
+		t.Fatal(err)
+	}
+	st, err := os.Stat(filepath.Join(dir, "setup.token"))
+	if err != nil || st.Mode().Perm() != 0 {
+		t.Fatal("unprivileged read allowed")
+	}
+}
+
+func TestSetupAutomaticExpiry(t *testing.T) {
+	sm, _ := newSetupEnv(t)
+	path := filepath.Join(sm.dataDir, "setup.token")
+	synctest.Test(t, func(t *testing.T) {
+		defer sm.Close()
+		if err := sm.PrepareSetup(sm.dataDir); err != nil {
+			t.Fatal(err)
+		}
+		token, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(15*time.Minute - time.Second)
+		if _, err := os.Stat(path); err != nil {
+			t.Fatal("delivery expired early")
+		}
+		time.Sleep(time.Second)
+		synctest.Wait()
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatal("expiry left delivery behind")
+		}
+		if sm.ValidateSetupToken(strings.TrimSpace(string(token))) {
+			t.Fatal("expired token accepted")
+		}
+	})
 }

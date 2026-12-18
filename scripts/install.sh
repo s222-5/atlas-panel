@@ -71,6 +71,12 @@ fi
 # 6. systemd units.
 install -m 0644 systemd/atlas-panel.service "$UNIT_DIR/atlas-panel.service"
 install -m 0644 systemd/atlas-panel-helper.service "$UNIT_DIR/atlas-panel-helper.service"
+# Older releases enabled the helper independently at boot. Remove only
+# our own legacy link so StopWhenUnneeded follows the panel lifetime.
+legacy="$UNIT_DIR/multi-user.target.wants/atlas-panel-helper.service"
+if [[ -L "$legacy" && "$legacy" -ef "$UNIT_DIR/atlas-panel-helper.service" ]]; then
+  unlink "$legacy"
+fi
 systemctl daemon-reload
 systemctl enable --now atlas-panel.service atlas-panel-helper.service
 
@@ -81,6 +87,6 @@ echo "    config : $CONFIG_DIR/config.yaml"
 echo "    data   : $DATA_DIR"
 echo "    socket : $SOCKET_PATH"
 echo
-echo "First-run setup token (one-time, shown on first panel start):"
-echo "    journalctl -u atlas-panel -n 30 --no-pager | grep -A2 'setup token'"
+echo "First-run setup token (one-time, valid for 15 minutes in a private root terminal):"
+echo "    sudo cat /run/atlas-panel-setup/setup.token"
 echo "Then open: https://<server>:2024"

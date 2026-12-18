@@ -1,9 +1,18 @@
 [Unit]
 Description=Atlas Panel — web management panel (unprivileged)
 After=network.target
+Wants=atlas-panel-helper.service
+
+# Bound crash loops even with a two-second restart delay.
+StartLimitIntervalSec=30s
+StartLimitBurst=10
 
 [Service]
-Type=simple
+Type=notify
+TimeoutStartSec=30s
+RuntimeDirectory=atlas-panel-setup
+RuntimeDirectoryMode=0700
+Environment=ATLAS_SETUP_DIR=/run/atlas-panel-setup
 User=atlas-panel
 Group=atlas-panel
 WorkingDirectory=/var/lib/atlas-panel
@@ -11,7 +20,7 @@ Environment=ATLAS_DATA_DIR=/var/lib/atlas-panel
 Environment=ATLAS_SOCKET_PATH=/var/run/atlas-panel/atlas-panel.sock
 ExecStart=/usr/local/bin/atlas-panel
 Restart=on-failure
-RestartSec=2
+RestartSec=2s
 UMask=0022
 
 NoNewPrivileges=true

@@ -19,6 +19,17 @@ The maintainer's immediate goal is to fix existing defects without changing unre
 - Read relevant implementation, tests and callers; consult ATLAS_DEVELOPER_AND_AI_GUIDE.md, the project design document, CLAUDE.md and README.md. They may be stale; distinguish intended behavior, actual implementation and known bugs. Never freeze a security defect as a contract. Report material contradictions.
 - Code identifiers, comments and API errors in English; communicate with the maintainer in Turkish unless requested otherwise.
 
+### Task guides
+
+Start with the [engineering map](docs/engineering-map.md) to locate the code and tests. Choose the guide that fits the task. These guides supplement the approval rules and verification gates below.
+
+- [Preserve existing behavior before editing Atlas](.agents/skills/atlas-preserve/SKILL.md)
+- [Fix a reproducible Atlas defect](.agents/skills/atlas-repair/SKILL.md)
+- [Review an Atlas change](.agents/skills/atlas-review/SKILL.md)
+- [Check Atlas security boundaries](.agents/skills/atlas-security/SKILL.md)
+- [Maintain the Atlas interface](.agents/skills/atlas-ui/SKILL.md)
+- [Implement an approved Atlas enhancement](.agents/skills/atlas-develop/SKILL.md)
+
 ## 3. Mandatory workflow and Git safety
 
 1. Inspect git status, relevant code, callers, tests and existing user edits. Preserve unrelated changes.

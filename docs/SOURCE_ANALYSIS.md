@@ -8,7 +8,7 @@ The recursive Git tree was not truncated. Excluding vendor/, web/vendor/ and doc
 
 ## Architecture
 
-See [engineering map](engineering-map.md) for request paths. The Go panel embeds the UI and uses SQLite; signed Unix-socket IPC separates privileged helper operations from HTTP. File workers run with Linux account identity and Landlock; PTY shells run with Linux account identity, not the file-worker Landlock policy. Runtime target is Linux with systemd and Landlock ABI >= 3 for file workspaces. Go module baseline is 1.26.0.
+See [engineering map](engineering-map.md) for request paths. The Go panel embeds the UI and uses SQLite; signed Unix-socket IPC separates privileged helper operations from HTTP. File workers run with Linux account identity and Landlock; PTY shells run with Linux account identity, not the file-worker Landlock policy. Runtime target is Linux with systemd and Landlock ABI >= 3 for file workspaces. Go module baseline is 1.26.12.
 
 | Component | Evidence | Review disposition |
 | --- | --- | --- |

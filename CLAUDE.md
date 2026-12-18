@@ -1,3 +1,3 @@
 # Atlas Panel contributor instructions
 
-Read [AGENTS.md](AGENTS.md) for the shared development instructions and the skill relevant to the task. Use the [engineering map](docs/engineering-map.md) to trace how a change crosses packages.
+Read [AGENTS.md](AGENTS.md) for shared rules and [task guides](AGENTS.md#task-guides). Follow the [engineering map](docs/engineering-map.md) to the relevant implementation and tests. If the client does not load project skills automatically, open the linked Markdown files directly.

@@ -5,6 +5,7 @@
 # Runtime data & secrets (ipc.key, TLS, socket, JSON/SQLite store)
 /data/
 ipc.key
+setup.token
 *.sock
 *.pem
 *.key
