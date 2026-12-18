@@ -2,7 +2,7 @@
 
 Atlas Panel, **bir Linux sunucusunu tarayıcıdan yönetmek** için geliştirilmiş, kendi sunucunda çalışan bir yönetim panelidir. Aynı arayüzden canlı sistem metriklerini, systemd servislerini, dosyaları, bir PTY terminalini, kullanıcı hesaplarını ve denetim kayıtlarını yönetir. Go sunucusu, SQLite veritabanı ve derleme adımı gerektirmeyen tarayıcı arayüzü kullanır. Aynı Go ikilisi HTTPS paneli, ayrıcalıklı yardımcı süreç ve yerel hesap kurtarma komutu olarak çalışır.
 
-Bu rehber uygulamanın güncel mimarisini ve API sözleşmesini açıklar. Çalıştırma ve test adımları [doğrulama bölümünde](#8-doğrulama-ve-ilk-çalıştırma) yer alır. Bir değişiklik için ilgili kod yolunu [mühendislik haritasından](docs/engineering-map.md), geliştirme becerisini [AGENTS.md](AGENTS.md) üzerinden bulabilirsin.
+Bu rehber uygulamanın güncel mimarisini ve API sözleşmesini açıklar. Çalıştırma ve test adımları [doğrulama bölümünde](#8-doğrulama-ve-ilk-çalıştırma) yer alır. Bir değişiklik için ilgili kod yolunu [mühendislik haritasından](docs/engineering-map.md), yapacağın işe uygun yönergeyi [AGENTS.md içindeki görev rehberlerinden](AGENTS.md#task-guides) bulabilirsin.
 
 ## 1. Doğru kaynak nerede?
 

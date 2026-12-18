@@ -1,0 +1,3 @@
+interface:
+  display_name: "Atlas Security"
+  short_description: "Verify authorization, isolation and secret handling."

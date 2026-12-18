@@ -25,7 +25,7 @@ Atlas is currently focused on stabilization. Useful contributions include a mini
 
 Use the [bug report form](https://github.com/s222-5/atlas-panel/issues/new?template=bug_report.yml) for non-sensitive defects. Include the Atlas commit, operating system, reproduction steps and expected versus actual behavior. Use temporary data and remove credentials and host-specific details. English and Turkish reports are welcome.
 
-For AI-assisted work, include the issue and the linked area from [AGENTS.md](AGENTS.md) in the task context. Those instructions point to the source files, domain-specific skill and checks. Review the resulting diff and run the checks yourself before submitting.
+For AI-assisted work, start with [AGENTS.md](AGENTS.md#task-guides). Give the assistant a reproduction, the expected result and the affected area from the [engineering map](docs/engineering-map.md). Keep credentials and private logs out of the prompt. Review the diff and repeat the relevant checks before submitting. State which checks used a simulated environment.
 
 ## Verify the change
 

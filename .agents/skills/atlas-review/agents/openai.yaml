@@ -1,0 +1,3 @@
+interface:
+  display_name: "Atlas Review"
+  short_description: "Review the diff, tests and remaining release risks."

@@ -40,18 +40,17 @@ Atlas is in early preview. The current milestone is stabilization: reproduce def
 
 New file copies, ZIP creation and archive extraction record the content written by the operation. Default Undo stops if that content has changed. Older create records without a usable content digest also stop with a conflict; they are never treated as proof that deletion is safe. Force is an explicit override. Undo does not replace backups or provide an atomic transaction against concurrent external filesystem changes.
 
-### Current maintenance priorities
-
-- **File-history integrity:** preserve later edits during undo and verify both local and Linux workspace execution.
-- **Browser regressions:** exercise setup, files, service actions and keyboard access with reproducible tests.
-- **Linux deployment:** verify account isolation, helper permissions, installation and recovery on disposable systems.
-- **Contributor onboarding:** improve reproducible bug reports, documentation and small, reviewable fixes.
-
 ## Contribute
 
 Maintained by [s222-5](https://github.com/s222-5). Reproductions, documentation corrections and focused regression tests are useful contributions. Include the commit you tested and the environment you used so another contributor can repeat your result. English and Turkish reports are welcome.
 
 [Contributing guide](CONTRIBUTING.md) · [Starter tasks](docs/starter-issues.md) · [Open issues](https://github.com/s222-5/atlas-panel/issues) · [Verification](docs/VERIFICATION.md) · [Security reporting](SECURITY.md)
+
+### AI-assisted development
+
+If you use a coding assistant, choose a [task guide](AGENTS.md#task-guides) and find the relevant code and tests in the [engineering map](docs/engineering-map.md). For example, if a stopped service disappears from the list, use the [repair guide](.agents/skills/atlas-repair/SKILL.md) to reproduce it in a test and verify the fix on a disposable Linux VM.
+
+[Optional local checks](docs/atlas-agent-guardrails.md) · [Developer guide in Turkish](ATLAS_DEVELOPER_AND_AI_GUIDE.md)
 
 ## License
 

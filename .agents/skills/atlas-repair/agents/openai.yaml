@@ -1,0 +1,3 @@
+interface:
+  display_name: "Atlas Repair"
+  short_description: "Reproduce a defect and verify a focused regression fix."
