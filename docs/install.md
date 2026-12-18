@@ -2,7 +2,7 @@
 
 [Türkçe](../KURULUM.md)
 
-**v0.1.0-preview.1 · Linux x86-64 · systemd**. Use a fresh, disposable VM on a private network or VPN. Keep production data and real credentials off it. Take a VM snapshot before installing. The browser can run on a Mac, Windows or Linux computer. Only the server runs Atlas.
+**v0.1.0-preview.1 · Linux x86-64 · systemd**. Use a fresh, disposable VM reachable over SSH on your private network. You do not need a VPN on the same private network. If you are elsewhere, an existing VPN can provide access to that network. Keep production data and real credentials off it. Take a VM snapshot before installing. The browser can run on a Mac, Windows or Linux computer. Only the server runs Atlas.
 
 ## 1. Connect from your computer
 

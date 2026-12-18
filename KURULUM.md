@@ -2,7 +2,7 @@
 
 [English](docs/install.md)
 
-**v0.1.0-preview.1 · Linux x86-64 · systemd**. Özel ağda veya VPN üzerinden erişilen boş bir test sanal makinesi kullan. Kurulumdan önce sanal makinenin anlık görüntüsünü al. Gerçek verilerini ve parolalarını kullanma. Atlas Linux sunucuda çalışır. Tarayıcıyı Mac, Windows veya Linux bilgisayarında açabilirsin.
+**v0.1.0-preview.1 · Linux x86-64 · systemd**. Özel ağında SSH ile erişebildiğin boş bir test sanal makinesi kullan. Aynı özel ağdaysan VPN gerekmez. Başka bir ağdan bağlanırken özel ağa erişmek için mevcut VPN bağlantını kullanabilirsin. Kurulumdan önce sanal makinenin anlık görüntüsünü al. Gerçek verilerini ve parolalarını kullanma. Atlas Linux sunucuda çalışır. Tarayıcıyı Mac, Windows veya Linux bilgisayarında açabilirsin.
 
 ## 1. Bilgisayarından sunucuya bağlan
 
