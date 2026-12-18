@@ -11,7 +11,9 @@ python3 -B -m unittest discover -s scripts -p 'test_atlas_agent_hook.py'
 sh scripts/atlas-verify.sh
 ```
 
-The first command tests shell command classification without executing the sample commands. The second runs local verification, including Go tests and the Linux build. Run [browser tests](../e2e/README.md) and [Linux acceptance checks](VERIFICATION.md) separately. Record any checks you could not run.
+The first command checks command classification and sends synthetic Git references to the pre-push script. It does not contact a remote. The **Contributor checks** job in Atlas CI runs these tests and validates the example JSON and shell syntax without installing any hooks.
+
+The second runs local verification, including Go tests and the Linux build. Run [browser tests](../e2e/README.md) and [Linux acceptance checks](VERIFICATION.md) separately. Record any checks you could not run.
 
 ## Optional integrations
 
