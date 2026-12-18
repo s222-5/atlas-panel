@@ -4,6 +4,7 @@
 
 ## Run Atlas
 
+- [Copy the installation prompt for an AI assistant](install.md#install-with-an-ai-assistant)
 - [Quick start](../README.md#try-atlas) · [Türkçe kurulum](../README.tr.md#atlası-dene)
 - [Full installation guide](install.md) · [Kurulum ve kurtarma](../KURULUM.md)
 - [Compare Cockpit, Webmin, 1Panel and Atlas](#which-panel-fits-your-workflow)

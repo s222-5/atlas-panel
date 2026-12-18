@@ -180,3 +180,35 @@ Confirm with `RESET`. The command displays a temporary password and recovery cod
 Use `sudo systemctl restart atlas-panel` for the panel. After replacing the IPC key or binary, run `sudo systemctl restart atlas-panel atlas-panel-helper`. Stopping the panel also stops the helper. Check both after a cold start. Investigate any start-limit failure before retrying.
 
 [Configuration](../config.example.yaml) · [Security](../SECURITY.md) · [Back to Atlas](../README.md)
+
+## Install with an AI assistant
+
+Copy the entire block into Codex or another assistant with terminal access. Set up SSH first. If the assistant needs a target, give it the test VM’s SSH alias. Keep passwords and private keys out of chat.
+
+```text
+Install Atlas Panel v0.1.0-preview.1 only on the fresh Linux test VM I
+specify. If the target is unclear, ask for its SSH alias. Do not assume
+my computer or another server is the target.
+
+Follow steps 1–5 of this versioned guide:
+https://github.com/s222-5/atlas-panel/blob/b18b45de18c8d7edb96ddc75134cf33c23e4e599/docs/install.md
+
+Check the target, x86-64 Linux, systemd, required tools, port 2024 and
+any existing Atlas installation. Stop if an Atlas account, service,
+configuration or data already exists. Do not upgrade, delete or reset.
+If you lack server access, give me manual steps only.
+
+Verify the official package checksum and version. Inspect the installer.
+Summarize the target and system changes. Ask for explicit permission
+before using sudo for installation unless I already authorized it on
+this target. Bind the panel to 127.0.0.1:2024 before first startup.
+Do not change the firewall. Stop and explain any failed check.
+
+Check both services, the listening address and /api/health with TLS
+verification. Do not read the setup token, request a password or create
+an account. Report results, unverified checks, the certificate fingerprint,
+the SSH tunnel command for my computer and the local panel URL.
+I will create the first administrator myself.
+```
+
+**Finish in your browser.** If the tunnel is already open, keep it running. In [step 6](#6-create-the-first-administrator), verify the certificate, read the token privately in your terminal and enter it directly in Atlas. Then [try the panel](#7-try-it-and-reconnect).

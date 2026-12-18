@@ -2,7 +2,7 @@
 
 **Linux sunucunu tarayıcıdan yönet. Servis ve dosya değişikliklerini aynı ekrandan incele ve geri al.**
 
-[Kurulum](KURULUM.md) · [22 saniyelik demo](docs/media/atlas-demo-tr.mp4?raw=true) · [Teknik ayrıntılar](docs/README.tr.md#teknik-ayrıntılar) · [English](README.md)
+[Kurulum](KURULUM.md) · [Yapay zekâ ile kur](KURULUM.md#yapay-zekâ-ile-kurulum) · [22 saniyelik demo](docs/media/atlas-demo-tr.mp4?raw=true) · [Teknik ayrıntılar](docs/README.tr.md#teknik-ayrıntılar) · [English](README.md)
 
 ## Yanlış servis mi durduruldu? Kim durdurmuş?
 

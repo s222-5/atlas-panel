@@ -2,7 +2,7 @@
 
 **Manage a Linux server in your browser. Undo supported changes from the activity log.**
 
-[Install](docs/install.md) · [22-second demo](docs/media/atlas-demo-en.mp4?raw=true) · [Technical overview](docs/README.md#technical-overview) · [Türkçe](README.tr.md)
+[Install](docs/install.md) · [Install with AI](docs/install.md#install-with-an-ai-assistant) · [22-second demo](docs/media/atlas-demo-en.mp4?raw=true) · [Technical overview](docs/README.md#technical-overview) · [Türkçe](README.tr.md)
 
 ## Was the wrong service stopped? Who stopped it?
 

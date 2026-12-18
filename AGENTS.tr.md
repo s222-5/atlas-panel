@@ -4,6 +4,8 @@
 
 Kurallar tüm katkılara ve kodlama araçlarına uygulanır. Testlerin geçmesi tek başına doğruluğu kanıtlamaz.
 
+Kurulum isteğinde [asistanla kurulum rehberini](KURULUM.md#yapay-zekâ-ile-kurulum) izle. Hedef makineyi doğrula, mevcut kurulumu koru ve ilk yönetici hesabını kullanıcıya bırak. Depoyu okumak kurulum izni vermez.
+
 ## 1. Kararlılık aşaması
 
 Doğrulanmış hata, güvenlik ve performans düzeltmeleri, regresyon ve entegrasyon testleri, CI korumaları ve doğru belgeler kapsam dahilindedir. En küçük ilgili alanı değiştir. İlgisiz kusurları ayrı bildir.

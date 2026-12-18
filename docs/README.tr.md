@@ -4,6 +4,7 @@
 
 ## Atlas’ı çalıştır
 
+- [Yapay zekâ asistanına verilecek kurulum talimatı](../KURULUM.md#yapay-zekâ-ile-kurulum)
 - [Hızlı başlangıç](../README.tr.md#atlası-dene) · [Ayrıntılı kurulum ve kurtarma](../KURULUM.md)
 - [Cockpit, Webmin, 1Panel ve Atlas karşılaştırması](#hangi-panel-hangi-iş-için)
 - [Yapılandırma örneği](../config.example.yaml)

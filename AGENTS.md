@@ -4,6 +4,8 @@
 
 Repository-wide instructions for coding agents and contributors. A passing test suite is necessary but not sufficient evidence of correctness.
 
+For installation requests, follow the [assisted installation guide](docs/install.md#install-with-an-ai-assistant). Identify the target, preserve existing installations and leave first-account setup to the user. Reading the repository does not authorize installation.
+
 ## 1. Current phase: stabilization
 
 Focus on confirmed defects and preserve existing workflows. A UI redesign requires separate maintainer approval.

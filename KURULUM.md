@@ -171,3 +171,35 @@ Etkileşimli komut `RESET` onayını ister. Geçici bir parola ve kurtarma kodla
 ### Servisleri yeniden başlatma
 
 Paneli yeniden başlatmak için `sudo systemctl restart atlas-panel` yeterlidir. Kalıcı IPC anahtarını veya ikiliyi değiştirdiğinizde iki servisi birlikte `sudo systemctl restart atlas-panel atlas-panel-helper` ile başlatın. Paneli tamamen durdurmak helper’ı da durdurur. Soğuk açılışta iki servisin de hazır olduğunu kontrol edin. Her servis 30 saniyede en fazla 10 başlangıç kabul eder. Bu sınır aşılırsa önce arızayı inceleyin. Sorunu giderdikten ve pencere geçtikten sonra iki servisi birlikte başlatın.
+
+## Yapay zekâ ile kurulum
+
+Codex veya terminal erişimi olan başka bir asistana aşağıdaki kutunun tamamını kopyala. SSH erişimini önceden ayarla. Asistan hedefi bilmiyorsa test makinesinin SSH adını vermen yeterli. Parolanı veya özel anahtarını sohbete yapıştırma.
+
+```text
+Atlas Panel v0.1.0-preview.1 sürümünü yalnızca belirttiğim boş Linux test
+makinesine kur. Hedef belirsizse SSH adını sor. Bilgisayarımı veya başka
+bir sunucuyu kendiliğinden hedef seçme.
+
+Şu sürüme ait rehberin 1–5. adımlarını izle:
+https://github.com/s222-5/atlas-panel/blob/b18b45de18c8d7edb96ddc75134cf33c23e4e599/KURULUM.md
+
+Önce hedefi, x86-64 Linux ve systemd desteğini, gerekli araçları, 2024
+portunu ve mevcut Atlas kurulumunu kontrol et. Mevcut hesap, servis,
+yapılandırma veya veri varsa dur. Yükseltme, silme veya sıfırlama yapma.
+Sunucuya erişimin yoksa sadece uygulayabileceğim adımları göster.
+
+Resmî paketin SHA-256 değerini ve sürümünü doğrula. Kurucuyu incele.
+Hedefi ve sistemde yapılacak değişiklikleri özetle. Bu hedefte sudo ile
+kurulum için açık iznim yoksa izin iste. İlk açılıştan önce paneli
+127.0.0.1:2024 ile sınırla. Güvenlik duvarını değiştirme.
+Bir kontrol başarısız olursa dur ve nedenini bildir.
+
+İki servisi, dinleme adresini ve TLS doğrulamalı /api/health yanıtını
+kontrol et. Kurulum kodunu okuma, parola isteme ve hesap oluşturma.
+Sonuçları, eksik kontrolleri, sertifika parmak izini, bilgisayarımda
+kullanacağım SSH tüneli komutunu ve yerel panel adresini ver.
+İlk yönetici hesabını kendim oluşturacağım.
+```
+
+**Sana kalan adım** — Tünel açıksa aynı komutu tekrar çalıştırma. [6. adımda](#6-ilk-yönetici-hesabını-oluştur) sertifikayı doğrula ve tek kullanımlık kodu kendi terminalinden okuyup doğrudan panele gir. Ardından [ilk denemeyi](#7-ilk-deneme-ve-tekrar-bağlanma) yap.
