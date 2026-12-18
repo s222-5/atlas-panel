@@ -1,5 +1,7 @@
 # Contributing to Atlas Panel
 
+[Türkçe](CONTRIBUTING.tr.md)
+
 Atlas is a Go and SQLite application with an embedded web UI. You can run most Go and browser tests with a temporary local server. Production Linux behavior requires a disposable Linux host with systemd. [Engineering map](docs/engineering-map.md)
 
 ## Run a local panel
@@ -15,7 +17,7 @@ ATLAS_DATA_DIR="$atlas_dev_dir" \
   go run -mod=vendor ./cmd/atlas-panel
 ```
 
-Open [the local panel](https://127.0.0.1:2024) and use the one-time setup token in the data directory’s `setup.token` file. Use a disposable account. The server generates a self-signed certificate for local HTTPS. On Linux the panel selects OS workspaces, which need the helper and Landlock for filesystem operations. Use the Playwright fixture to exercise file management with a temporary workspace on either platform. [Installation guide](KURULUM.md) · [Browser tests](e2e/README.md)
+Open [the local panel](https://127.0.0.1:2024) and use the one-time setup token in the data directory’s `setup.token` file. Use a disposable account. The server generates a self-signed certificate for local HTTPS. On Linux the panel selects OS workspaces, which need the helper and Landlock for filesystem operations. Use the Playwright fixture to exercise file management with a temporary workspace on either platform. [Installation guide](docs/install.md) · [Browser tests](e2e/README.en.md)
 
 ## Pick a task
 
@@ -50,7 +52,7 @@ npx --no-install playwright install --only-shell chromium
 npm test
 ```
 
-You can run one test file with `npm test -- files.spec.js`. See the [Playwright guide](e2e/README.md) for system Chrome and Linux browser dependencies.
+You can run one test file with `npm test -- files.spec.js`. See the [Playwright guide](e2e/README.en.md) for system Chrome and Linux browser dependencies.
 
 ## Open a pull request
 

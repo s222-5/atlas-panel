@@ -1,5 +1,7 @@
 # Local checks for Atlas contributors
 
+[Türkçe](atlas-agent-guardrails.tr.md)
+
 Start with the [task guides](../AGENTS.md#task-guides). You can use them directly in any editor. No hooks are required.
 
 ## Run checks on demand
@@ -13,7 +15,7 @@ sh scripts/atlas-verify.sh
 
 The first command checks command classification and sends synthetic Git references to the pre-push script. It does not contact a remote. The **Contributor checks** job in Atlas CI runs these tests and validates the example JSON and shell syntax without installing any hooks.
 
-The second runs local verification, including Go tests and the Linux build. Run [browser tests](../e2e/README.md) and [Linux acceptance checks](VERIFICATION.md) separately. Record any checks you could not run.
+The second runs local verification, including Go tests and the Linux build. Run [browser tests](../e2e/README.en.md) and [Linux acceptance checks](VERIFICATION.md) separately. Record any checks you could not run.
 
 ## Optional integrations
 

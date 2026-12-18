@@ -1,5 +1,7 @@
 # Stabilization and continued development
 
+[Türkçe](STABILIZATION.tr.md)
+
 Atlas is an actively developed preview. Stabilization is a milestone, not an end to maintenance. Preparation changes are collected in [PR #8](https://github.com/s222-5/atlas-panel/pull/8); they describe this branch and are not a released version until the maintainer merges and ships them.
 
 ## Prioritized work

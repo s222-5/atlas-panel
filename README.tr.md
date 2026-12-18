@@ -2,7 +2,7 @@
 
 **Linux sunucunu tarayıcıdan yönet. Desteklenen değişiklikleri doğrudan işlem geçmişinden geri al.**
 
-[Kurulum](KURULUM.md) · [Karşılaştırma](#hangi-panel-hangi-iş-için) · [Teknik ayrıntılar](#teknik-ayrıntılar) · [Mimari](docs/engineering-map.md) · [English](README.md)
+[Kurulum](KURULUM.md) · [Karşılaştırma](#hangi-panel-hangi-iş-için) · [Teknik ayrıntılar](#teknik-ayrıntılar) · [Mimari](docs/engineering-map.tr.md) · [English](README.md)
 
 Atlas, tek bir Linux sunucusunda çalışan bir web paneli. Kaynak kullanımını izleyebilir, systemd servislerini yönetebilir, dosyaları düzenleyebilir ve terminal açabilirsin.
 
@@ -45,16 +45,16 @@ Her kullanıcıya ayrı hesap aç. Root modu aynı hesabın diğer oturumlarınd
 
 | Bileşen | Nasıl çalışır? |
 | --- | --- |
-| [Panel ve yardımcı süreç](docs/engineering-map.md) | Go ile yazılan panel, gömülü arayüzü HTTPS üzerinden sunar. Panel, systemd isteklerini Unix soketi üzerinden imzalı mesajlarla ayrı bir yetkili sürece iletir. Her iki süreç de root modunu kontrol eder. |
-| [İşlem geçmişi ve geri alma](docs/engineering-map.md#state-and-lifecycle) | Atlas, özet değerleriyle birbirine bağlanan işlem kayıtlarını ve geri alma bilgilerini SQLite’ta tutar. Dosya içeriklerini ayrı saklar. Her geri alma kaydı, ilgili işleme bağlıdır. |
-| [Hesapların ayrılması](docs/engineering-map.md#identity-and-privileges) | Root modu açıkken bile dosya işlemleri ve terminal, hesaba bağlı Linux kullanıcısının yetkileriyle çalışır. Landlock, dosya işlemlerini yürüten süreci sınırlar. Bu kısıtlama terminale uygulanmaz. |
+| [Panel ve yardımcı süreç](docs/engineering-map.tr.md) | Go ile yazılan panel, gömülü arayüzü HTTPS üzerinden sunar. Panel, systemd isteklerini Unix soketi üzerinden imzalı mesajlarla ayrı bir yetkili sürece iletir. Her iki süreç de root modunu kontrol eder. |
+| [İşlem geçmişi ve geri alma](docs/engineering-map.tr.md#durum-ve-yaşam-döngüsü) | Atlas, özet değerleriyle birbirine bağlanan işlem kayıtlarını ve geri alma bilgilerini SQLite’ta tutar. Dosya içeriklerini ayrı saklar. Her geri alma kaydı, ilgili işleme bağlıdır. |
+| [Hesapların ayrılması](docs/engineering-map.tr.md#kimlik-ve-yetkiler) | Root modu açıkken bile dosya işlemleri ve terminal, hesaba bağlı Linux kullanıcısının yetkileriyle çalışır. Landlock, dosya işlemlerini yürüten süreci sınırlar. Bu kısıtlama terminale uygulanmaz. |
 
-[Yapılandırma](config.example.yaml) · [API ve veri saklama rehberi](docs/development.tr.md) · [Testler ve doğrulama](docs/VERIFICATION.md)
+[Yapılandırma](config.example.yaml) · [API ve veri saklama rehberi](docs/development.tr.md) · [Testler ve doğrulama](docs/VERIFICATION.tr.md)
 
 ## Geri bildirim ve geliştirme
 
-[Hata bildirirken](https://github.com/s222-5/atlas-panel/issues/new?template=bug_report.yml) Atlas sürümünü, Linux dağıtımını ve hatayı tekrarlama adımlarını yaz. Türkçe veya İngilizce yazabilirsin. [Güvenlik sorunlarını özel olarak bildir](SECURITY.md).
+[Hata bildirirken](https://github.com/s222-5/atlas-panel/issues/new?template=bug_report.yml) Atlas sürümünü, Linux dağıtımını ve hatayı tekrarlama adımlarını yaz. Türkçe veya İngilizce yazabilirsin. [Güvenlik sorunlarını özel olarak bildir](SECURITY.tr.md).
 
-[Kurulum ve kurtarma](KURULUM.md) · [Katkı rehberi](CONTRIBUTING.md) · [Tüm belgeler](docs/README.md)
+[Kurulum ve kurtarma](KURULUM.md) · [Katkı rehberi](CONTRIBUTING.tr.md) · [Tüm belgeler](docs/README.tr.md)
 
-[MIT lisansı](LICENSE) · [Üçüncü taraf bildirimleri](THIRD_PARTY_NOTICES.md)
+[MIT lisansı](LICENSE) · [Üçüncü taraf bildirimleri](THIRD_PARTY_NOTICES.tr.md)

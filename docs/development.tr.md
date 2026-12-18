@@ -1,8 +1,10 @@
 # Atlas Panel teknik rehberi
 
+[English](development.md)
+
 Atlas Panel, **bir Linux sunucusunu tarayıcıdan yönetmek** için geliştirilmiş, kendi sunucunda çalışan bir yönetim panelidir. Aynı arayüzden canlı sistem metriklerini, systemd servislerini, dosyaları, bir PTY terminalini, kullanıcı hesaplarını ve denetim kayıtlarını yönetir. Go sunucusu, SQLite veritabanı ve derleme adımı gerektirmeyen tarayıcı arayüzü kullanır. Aynı Go ikilisi HTTPS paneli, ayrıcalıklı yardımcı süreç ve yerel hesap kurtarma komutu olarak çalışır.
 
-[Mimari ve kaynak kod](engineering-map.md) · [API haritası](#5-api-haritası) · [Doğrulama](#8-doğrulama-ve-ilk-çalıştırma) · [Katkı rehberi](../CONTRIBUTING.md)
+[Mimari ve kaynak kod](engineering-map.tr.md) · [API haritası](#5-api-haritası) · [Doğrulama](#8-doğrulama-ve-ilk-çalıştırma) · [Katkı rehberi](../CONTRIBUTING.tr.md)
 
 ## 1. Doğru kaynak nerede?
 
@@ -14,7 +16,7 @@ Atlas Panel, **bir Linux sunucusunu tarayıcıdan yönetmek** için geliştirilm
 | [internal/db/schema.go](../internal/db/schema.go) | SQLite açılışında uygulanan şema |
 | [web/embed.go](../web/embed.go), [web/index.html](../web/index.html) | İkiliye gömülen gerçek arayüz ve tarayıcı giriş noktası |
 | [config.example.yaml](../config.example.yaml), [internal/config/config.go](../internal/config/config.go) | Kurulum örneği ve gerçekten işlenen yapılandırma anahtarları |
-| [README.md](../README.md), [KURULUM.md](../KURULUM.md), [e2e/README.md](../e2e/README.md) | Genel kullanım, Linux kurulumu ve tarayıcı regresyon testleri |
+| [README.tr.md](../README.tr.md), [KURULUM.md](../KURULUM.md), [e2e/README.md](../e2e/README.md) | Genel kullanım, Linux kurulumu ve tarayıcı regresyon testleri |
 
 `web/`, ikiliye gömülen arayüzdür. Kök `vendor/` Go paketlerini, `web/vendor/` tarayıcı paketlerini taşır. `dist/` yerel derleme çıktılarının dizinidir.
 
@@ -25,7 +27,7 @@ Panel, yardımcı süreç ve veri depoları arasındaki bağlantılar için [mim
 - **Panel:** Varsayılan komut HTTPS sunucusunu açar. Yapılandırma okunur, veri dizini kilitlenir, SQLite açılır. Ardından kurulum ve oturum yöneticileri, audit, root modu, undo deposu, IPC istemcisi, dosya yöneticisi ve yükleme deposu oluşturulur. Beş dakikalık bakım döngüsü süresi dolan oturumları, root kayıtlarını, undo verilerini ve aktarım dosyalarını temizler.
 - **Helper:** `atlas-panel helper`, panelin oluşturduğu `ipc.key` ile Unix socket'i açar. İstemci ve sunucu satırla ayrılmış JSON zarfları kullanır. HMAC-SHA256, zaman damgası ve istek kimliği doğrulanır. Helper yalnızca kayıtlı tipleri işler. Paneldeki HTTP oturumları helper içinde doğrulanmaz. Servis mutasyonu panelde ve helper'da kontrol edilir. İlgili dosyalar [IPC](../internal/ipc), [servis kayıtları](../internal/services/register.go) ve [sistem olayları](../internal/system/syslog.go).
 - **Linux servisleri:** [Panel birimi](../systemd/atlas-panel.service) `atlas-panel` Unix hesabıyla, [helper birimi](../systemd/atlas-panel-helper.service) root olarak çalışır. Helper, Atlas hesapları için Linux çalışma alanlarını hazırlar ve dosya ile terminal işlemlerini ilgili kullanıcının yetkileriyle başlatır. Dosya işlemlerini yürüten süreç, ev diziniyle sınırlamak için Landlock kullanır. HMAC imzalı bağlantı ve hesap eşlemesi [workspace](../internal/workspace) paketindedir.
-- **CLI:** `version` kaynakta `0.1.0-dev` gösterir. `rescue` panel durdurulduktan sonra aynı dizin kilidini alır. Bulduğu ilk süper kullanıcı için geçici parola ve 10 yeni kurtarma kodu üretir, TOTP'yi kapatır, oturumları ve root modunu sonlandırır, işlemi audit'e yazar. `--yes` etkileşimli onayı atlar.
+- **CLI:** `version` çalıştırılan ikilinin sürümünü gösterir. `rescue` panel durdurulduktan sonra aynı dizin kilidini alır. Bulduğu ilk süper kullanıcı için geçici parola ve 10 yeni kurtarma kodu üretir, TOTP'yi kapatır, oturumları ve root modunu sonlandırır, işlemi audit'e yazar. `--yes` etkileşimli onayı atlar.
 - **Platform:** Linux/systemd üretim hedefidir. macOS için PTY ve sistem metriklerinin ayrı uygulamaları bulunur. Linux'un systemd, auditd ve dosya yetkileri macOS testlerinden doğrulanamaz. Go modülü `github.com/atlas-panel/atlas`, modülün Go tabanı `1.26.12`, temel bağımlılıklar `modernc.org/sqlite v1.60.1` ile `golang.org/x/crypto v0.58.0`.
 
 ### Veri ve yaşam döngüsü
@@ -60,7 +62,7 @@ Linux önce `/etc/atlas-panel/config.yaml`, sonra `/etc/atlas-panel/config.yml`,
 
 `SystemEventsEnabled`, `MonitoredPaths`, `ExcludePaths`, `AllowSelfUndo` ve `RequireSecondApprover` Go yapısında tanımlıdır. Bunlar için YAML/env bağlantısı bulunmaz. Geri alma taleplerinde varsayılan süre 14 gündür.
 
-[scripts/build.sh](../scripts/build.sh), `CGO_ENABLED=0` ile ikiliyi oluşturur ve yerel sürümü yazdırır. Çapraz derleme ve systemd kurulumu için [kurulum kılavuzunu](../KURULUM.md) kullan.
+[scripts/build.sh](../scripts/build.sh), `CGO_ENABLED=0` ile ikiliyi oluşturur ve yerel sürümü yazdırır. systemd kurulumu için [kurulum kılavuzunu](../KURULUM.md) kullan.
 
 ## 4. Kimlik ve yetkilendirme
 

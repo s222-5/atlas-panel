@@ -1,5 +1,7 @@
 # AGENTS.md — Atlas Panel
 
+[Türkçe](AGENTS.tr.md)
+
 Repository-wide instructions for coding agents and contributors. A passing test suite is necessary but not sufficient evidence of correctness.
 
 ## 1. Current phase: stabilization
@@ -16,7 +18,7 @@ Focus on confirmed defects and preserve existing workflows. A UI redesign requir
 
 - Linux/systemd server management panel; Go toolchain and module path as specified in go.mod; embedded framework-free ES modules and SQLite. Preserve single-server, single-binary, low-resource, offline-runtime operation and CGO_ENABLED=0 production builds.
 - No new dependencies, runtime CDN, telemetry, frontend framework, external service or toolchain upgrade without approval.
-- Check the implementation, callers and tests against the [README](README.md), [engineering map](docs/engineering-map.md) and [technical reference](docs/development.tr.md). Report discrepancies. Distinguish intended behavior from existing defects.
+- Check the implementation, callers and tests against the [README](README.md), [engineering map](docs/engineering-map.md) and [technical reference](docs/development.md). Report discrepancies. Distinguish intended behavior from existing defects.
 - Use English for code identifiers, comments and API errors. Communicate with the maintainer in Turkish unless requested otherwise.
 
 ### Task guides
@@ -29,6 +31,11 @@ Start with the [engineering map](docs/engineering-map.md) to locate the code and
 - [Check Atlas security boundaries](.agents/skills/atlas-security/SKILL.md)
 - [Maintain the Atlas interface](.agents/skills/atlas-ui/SKILL.md)
 - [Implement an approved Atlas enhancement](.agents/skills/atlas-develop/SKILL.md)
+
+- [HTTP and storage](.agents/skills/atlas-backend/SKILL.md)
+- [Linux workspaces and helper](.agents/skills/atlas-linux-workspace/SKILL.md)
+- [Audit and undo](.agents/skills/atlas-undo/SKILL.md)
+- [Embedded UI and browser tests](.agents/skills/atlas-web/SKILL.md)
 
 ## 3. Mandatory workflow and Git safety
 

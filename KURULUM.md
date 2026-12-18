@@ -1,5 +1,7 @@
 # Linux sanal makinesine Atlas Panel kurulumu
 
+[English](docs/install.md)
+
 **v0.1.0-preview.1 · Linux x86-64 · systemd**. Özel ağda veya VPN üzerinden erişilen boş bir test sanal makinesi kullan. Kurulumdan önce sanal makinenin anlık görüntüsünü al. Gerçek verilerini ve parolalarını kullanma. Atlas Linux sunucuda çalışır. Tarayıcıyı Mac, Windows veya Linux bilgisayarında açabilirsin.
 
 ## 1. Bilgisayarından sunucuya bağlan

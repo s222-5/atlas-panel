@@ -1,6 +1,8 @@
 # Atlas Panel engineering map
 
-Use this map to find the runtime path and its tests. The [developer guide (Turkish)](development.tr.md) has API fields, configuration and UI details. The source files linked below define the current contracts.
+[Türkçe](engineering-map.tr.md)
+
+Use this map to find the runtime path and its tests. The [developer guide](development.md) has API fields, configuration and UI details. The source files linked below define the current contracts.
 
 ```mermaid
 flowchart LR
@@ -61,4 +63,4 @@ flowchart LR
 | Playwright fixture | Actual embedded UI and HTTP handlers, temporary SQLite, signed IPC with a synthetic service runner, a simulated browser terminal connection |
 | Disposable Linux deployment | Real service units, helper startup and socket permissions, UID/GID and Landlock file confinement, Linux account shells |
 
-[Browser fixture details and coverage](../e2e/README.md)
+[Browser fixture details and coverage](../e2e/README.en.md)

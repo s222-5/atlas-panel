@@ -1,5 +1,7 @@
 # Verification and evidence
 
+[Türkçe](VERIFICATION.tr.md)
+
 Atlas is an early preview. Record the exact commit, tool versions, environment and command whenever publishing a result. A test discovered by a runner, a successful cross-build and a working production deployment establish different things.
 
 ## Automated gates
@@ -37,7 +39,7 @@ Local compilation in the worktree also needed `-buildvcs=false` because VCS stat
 
 Use a fresh VM with systemd and Landlock ABI 3 or newer. Keep the VM name, commit, OS/kernel, commands, observed outcomes and relevant redacted logs with the release candidate.
 
-1. Follow [installation](../KURULUM.md), verify the panel/helper users and socket ownership, and create two disposable Atlas accounts.
+1. Follow [installation](install.md), verify the panel/helper users and socket ownership, and create two disposable Atlas accounts.
 2. Verify each file worker and terminal uses the intended Linux identity. Exercise allowed operations and denials across both workspaces, including symlinks and archive paths.
 3. Use a disposable systemd unit to verify root-mode entry/expiry, service operations and undo. Never target a real production service for this check.
 4. Verify session revocation and terminal cleanup. Confirm unauthenticated and insufficiently privileged requests cannot perform the corresponding action.

@@ -1,5 +1,7 @@
 # Atlas Panel tarayıcı regresyon testleri
 
+[English](README.en.md)
+
 ## Çalıştırma
 
 Go sürümünün tabanı `go.mod` içinde tanımlıdır. CI, Node.js 24 ve Playwright

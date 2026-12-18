@@ -1,5 +1,7 @@
 # Security policy
 
+[Türkçe](SECURITY.tr.md)
+
 Atlas Panel is an early preview. Security fixes target the current development branch; no stable release or long-term support series is claimed. Use a disposable Linux VM for evaluation and follow the private-network guidance in the README.
 
 ## Report a suspected vulnerability

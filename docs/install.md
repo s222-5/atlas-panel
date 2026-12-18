@@ -1,5 +1,7 @@
 # Install Atlas Panel on a Linux VM
 
+[Türkçe](../KURULUM.md)
+
 **v0.1.0-preview.1 · Linux x86-64 · systemd**. Use a fresh, disposable VM on a private network or VPN. Keep production data and real credentials off it. Take a VM snapshot before installing. The browser can run on a Mac, Windows or Linux computer. Only the server runs Atlas.
 
 ## 1. Connect from your computer
@@ -121,6 +123,60 @@ sudo tar -czf "/root/atlas-panel-$(date +%Y%m%d-%H%M%S).tar.gz" \
 sudo bash scripts/install.sh
 ```
 
-Repeat step 5. For a custom certificate or address, use the matching CA and URL. To recover a lost administrator account, see [account recovery (Turkish)](../KURULUM.md#süper-kullanıcıyı-kurtarma). The rescue operation resets credentials and disables TOTP.
+Repeat step 5. For a custom certificate or address, use the matching CA and URL.
+
+## Configuration
+
+This walkthrough sets only `listen_addr` to `127.0.0.1:2024`. See [the full example](../config.example.yaml) for standard settings. Linux takes the first available file in /etc/atlas-panel/config.yaml, /etc/atlas-panel/config.yml, ./config.yaml and ./config.yml. Nonempty ATLAS_* variables override file values. Put comments on separate lines.
+
+| File key | Environment variable | Standard install |
+| --- | --- | --- |
+| `listen_addr` | `ATLAS_LISTEN_ADDR` | `:2024` |
+| `tls_cert_file`, `tls_key_file` | `ATLAS_TLS_CERT`, `ATLAS_TLS_KEY` | Generated when blank |
+| `data_dir` | `ATLAS_DATA_DIR` | `/var/lib/atlas-panel` |
+| `socket_path` | `ATLAS_SOCKET_PATH` | `/var/run/atlas-panel/atlas-panel.sock` |
+| `session_lifetime`, `inactivity_timeout` | `ATLAS_SESSION_LIFETIME`, `ATLAS_INACTIVITY_TIMEOUT` | `12h`, `30m` |
+| `root_mode_default_duration` | `ATLAS_ROOT_MODE_DURATION` | `10m` |
+| `undo_retention_days`, `undo_max_size_bytes` | `ATLAS_UNDO_RETENTION_DAYS`, `ATLAS_UNDO_MAX_SIZE` | 7 days, 5 GiB |
+| `log_level`, `language` | `ATLAS_LOG_LEVEL`, `ATLAS_LANGUAGE` | `info`, `en` |
+| Yol | İçerik |
+| --- | --- |
+| `/usr/local/bin/atlas-panel` | Panel ve yardımcı süreç ikilisi |
+| `/etc/atlas-panel/config.yaml` | Yapılandırma |
+| `/var/lib/atlas-panel/` | SQLite, IPC anahtarı, TLS dosyaları ve geri alma verileri |
+| `/var/run/atlas-panel/` | systemd tarafından oluşturulan IPC soketi dizini |
+| `/etc/systemd/system/atlas-panel.service` | Web paneli |
+| `/etc/systemd/system/atlas-panel-helper.service` | Root yetkili yardımcı süreç |
+
+If changing data or socket paths, update both units’ environments together. The panel generates the IPC key at first startup. systemd retries the helper until the key is ready.
+
+Each Atlas account uses a separate Linux workspace. Existing accounts can get a workspace on first file or terminal access. Both use the assigned Linux identity. Previously shared files stay in place.
+
+## Recover the superuser
+
+Run only when you intend to reset access. If the panel uses a custom data directory, supply the same ATLAS_DATA_DIR to rescue.
+
+```sh
+sudo systemctl stop atlas-panel-helper atlas-panel
+sudo /usr/local/bin/atlas-panel rescue
+sudo systemctl start atlas-panel atlas-panel-helper
+```
+
+Confirm with `RESET`. The command displays a temporary password and recovery codes once, disables TOTP, ends account sessions and records RECOVERY_RESET. Change the password and re-enable TOTP on first login.
+
+## Installed paths
+
+| Path | Purpose |
+| --- | --- |
+| /usr/local/bin/atlas-panel | Panel and helper binary |
+| /etc/atlas-panel/config.yaml | Configuration |
+| /var/lib/atlas-panel/ | SQLite, IPC key, TLS files and undo data |
+| /var/run/atlas-panel/ | systemd-managed IPC socket directory |
+| /etc/systemd/system/atlas-panel.service | Web service |
+| /etc/systemd/system/atlas-panel-helper.service | Privileged helper |
+
+### Restart services
+
+Use `sudo systemctl restart atlas-panel` for the panel. After replacing the IPC key or binary, run `sudo systemctl restart atlas-panel atlas-panel-helper`. Stopping the panel also stops the helper. Check both after a cold start. Investigate any start-limit failure before retrying.
 
 [Configuration](../config.example.yaml) · [Security](../SECURITY.md) · [Back to Atlas](../README.md)
