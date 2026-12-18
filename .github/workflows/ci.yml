@@ -89,10 +89,16 @@ jobs:
           CGO_ENABLED: '0'
         run: go build ./...
 
-      - name: Scan Linux preview source and binary
+      - name: Scan and package Linux preview
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@v1.8.0
-          bash scripts/verify-preview.sh
+          if grep -q '^const version = ".*-preview\.' cmd/atlas-panel/main.go; then
+            bash scripts/package-preview.sh
+            cd dist
+            sha256sum -c atlas-panel-*-linux-amd64.tar.gz.sha256
+          else
+            bash scripts/verify-preview.sh
+          fi
 
   browser:
     name: Browser regressions

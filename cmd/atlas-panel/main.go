@@ -42,7 +42,7 @@ import (
 	"github.com/atlas-panel/atlas/web"
 )
 
-const version = "0.1.0-dev"
+const version = "0.1.0-preview.1"
 
 func main() {
 	log.SetFlags(log.LstdFlags | log.Lmsgprefix)
