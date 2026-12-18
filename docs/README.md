@@ -3,7 +3,8 @@
 ## Run Atlas
 
 - [Quick start](../README.md#try-atlas) · [Türkçe kurulum](../README.tr.md#atlası-dene)
-- [Installation and recovery (Turkish)](../KURULUM.md)
+- [Full installation guide](install.md) · [Kurulum ve kurtarma](../KURULUM.md)
+- [Compare Cockpit, Webmin, 1Panel and Atlas](../README.md#which-panel-fits-your-workflow)
 - [Configuration example](../config.example.yaml)
 - [Security and private reporting](../SECURITY.md)
 - [Release history](../CHANGELOG.md)

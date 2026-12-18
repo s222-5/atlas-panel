@@ -2,7 +2,7 @@
 
 **A self-hosted Linux server panel with undo built into the activity log.**
 
-[Quick start](#try-atlas) · [Technical overview](#technical-overview) · [Architecture](docs/engineering-map.md) · [Download preview](https://github.com/s222-5/atlas-panel/releases/tag/v0.1.0-preview.1) · [Türkçe](README.tr.md)
+[Install](docs/install.md) · [Compare panels](#which-panel-fits-your-workflow) · [Technical overview](#technical-overview) · [Architecture](docs/engineering-map.md) · [Türkçe](README.tr.md)
 
 Monitor resource usage, manage systemd services, edit files and open a terminal on one Linux server from your browser.
 
@@ -20,6 +20,27 @@ Undo covers supported panel actions only. It cannot reverse shell commands. Keep
 
 [Watch the 22-second service demo](docs/media/atlas-demo-en.mp4?raw=true)
 
+## Which panel fits your workflow?
+
+| Task | Where to start |
+| --- | --- |
+| Manage several hosts and investigate service logs | **Cockpit** can [connect to other hosts over SSH](https://docs.cockpit-project.org/cockpit-guide/latest/guide/multi-host.html) when enabled and displays the [systemd journal](https://docs.cockpit-project.org/cockpit-guide/latest/guide/feature-journal.html). Atlas manages one host. |
+| Investigate an administrator’s actions | **[Webmin](https://webmin.com/docs/modules/webmin-actions-log/)** filters actions by user, module and date. Detailed file changes require file logging to have been enabled beforehand. |
+| Install applications and restore application backups | **[1Panel](https://1panel.pro/docs/v2/user_manual/appstore/installed/)** manages installed applications and restores backups at the application level. |
+| Reverse one recorded change | **Atlas** links supported service and file operations to their activity entries. When undoing a copy, it checks for later edits before deleting the file. |
+
+## Try Atlas
+
+[Step-by-step installation and troubleshooting](docs/install.md) · [Download the preview](https://github.com/s222-5/atlas-panel/releases/tag/v0.1.0-preview.1)
+
+Use a disposable **x86-64 Linux VM with systemd and Landlock ABI 3+** on a private network or VPN. The package requires no Go installation. Keep production data off this preview.
+
+1. Connect over SSH and verify the package checksum.
+2. Bind Atlas to loopback before first startup and run the installer.
+3. Verify the certificate through the SSH tunnel. Use the one-time setup code within 15 minutes to create the first administrator.
+
+Use separate accounts. Root mode applies across sessions of the same account.
+
 ## Technical overview
 
 | Component | How it works |
@@ -29,41 +50,6 @@ Undo covers supported panel actions only. It cannot reverse shell commands. Keep
 | [Account isolation](docs/engineering-map.md#identity-and-privileges) | File workers and terminal shells run as the account’s Linux user, even in root mode. Landlock restricts the file worker. That restriction does not extend to the shell. |
 
 [Configuration](config.example.yaml) · [API and storage guide (Turkish)](docs/development.tr.md) · [Tests and verification](docs/VERIFICATION.md)
-
-## Try Atlas
-
-Use a **disposable x86-64 Linux VM** with systemd on a private network or VPN. File workspaces require Landlock ABI 3 or newer. This preview is for testing. Keep production data off the VM. Use separate accounts because root mode applies across sessions for the same account.
-
-1. Download the package ending in **linux-amd64.tar.gz** and its **.sha256** file from [release assets](https://github.com/s222-5/atlas-panel/releases/tag/v0.1.0-preview.1). The package includes the executable and installer. No Go installation is needed.
-2. Run these commands in the directory containing both files.
-
-```sh
-pkg=atlas-panel-0.1.0-preview.1-linux-amd64
-sha256sum -c "$pkg.tar.gz.sha256" &&
-tar -xzf "$pkg.tar.gz" &&
-cd "$pkg" &&
-sudo bash scripts/install.sh
-```
-
-The installer creates the `atlas-panel` system account and starts the panel and its privileged helper. To create the first administrator, read the one-time code in a private terminal.
-
-```sh
-sudo cat /run/atlas-panel-setup/setup.token
-```
-
-Open `https://<server-ip>:2024` and enter the code within 15 minutes. Atlas uses a self-signed certificate by default. If the code expires before setup is complete, run `sudo systemctl restart atlas-panel` and read the new code.
-
-<details>
-<summary>Build from source instead</summary>
-
-With Go 1.26.12 or newer, run from the repository root on the VM. Then follow the first administrator steps above.
-
-```sh
-scripts/build.sh
-sudo scripts/install.sh
-```
-
-</details>
 
 ## Feedback and development
 

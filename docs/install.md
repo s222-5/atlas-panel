@@ -1,0 +1,126 @@
+# Install Atlas Panel on a Linux VM
+
+**v0.1.0-preview.1 · Linux x86-64 · systemd**. Use a fresh, disposable VM on a private network or VPN. Keep production data and real credentials off it. Take a VM snapshot before installing. The browser can run on a Mac, Windows or Linux computer. Only the server runs Atlas.
+
+## 1. Connect from your computer
+
+Use a VM with SSH access and a user who can run sudo. In your computer’s terminal, replace admin and the example private IP with your SSH user and VM address. Verify the SSH host key against the VM console on first use.
+
+```sh
+ssh -o ExitOnForwardFailure=yes -L 127.0.0.1:12024:127.0.0.1:2024 admin@192.168.56.10
+```
+
+Keep this session open. It forwards port 12024 on your computer to port 2024 inside the VM. Run the remaining commands in this SSH session. No public firewall rule for either port is needed.
+
+## 2. Check the VM
+
+```sh
+uname -m
+ps -p 1 -o comm=
+sudo -v
+sudo ss -ltn 'sport = :2024'
+command -v bash curl tar sha256sum openssl
+```
+
+Expect **x86_64**, **systemd**, no listener on 2024 and a path for every tool. Install missing utilities with your distribution’s package manager. The installer also uses standard Linux account management tools. File workspaces need **Landlock ABI 3+** enabled in the guest kernel. These commands do not test Landlock. If Atlas is already installed, follow the upgrade procedure below.
+
+## 3. Download and verify
+
+The [release package](https://github.com/s222-5/atlas-panel/releases/tag/v0.1.0-preview.1) contains the executable and installer. Go is optional. If the VM has no internet access, transfer the archive and matching checksum over SSH, set the same pkg variable and start at the checksum step in their directory.
+
+```sh
+pkg=atlas-panel-0.1.0-preview.1-linux-amd64
+url=https://github.com/s222-5/atlas-panel/releases/download/v0.1.0-preview.1
+work=$(mktemp -d) &&
+cd "$work" &&
+curl -fLSsO "$url/$pkg.tar.gz" &&
+curl -fLSsO "$url/$pkg.tar.gz.sha256" &&
+sha256sum -c "$pkg.tar.gz.sha256" &&
+tar -xzf "$pkg.tar.gz" &&
+cd "$pkg" &&
+./dist/atlas-panel version
+```
+
+Look for **OK** and **atlas-panel 0.1.0-preview.1**. Stop on any error or mismatch. The checksum detects corruption. It cannot authenticate the publisher. Stay in the extracted directory.
+
+## 4. Install for SSH access
+
+The default configuration listens on all interfaces. Set a loopback address **before the first start**. This command refuses to overwrite an existing config.yaml. If it stops, inspect the existing installation before proceeding.
+
+```sh
+sudo install -d -m 0755 /etc/atlas-panel &&
+sudo bash -C -c 'echo "listen_addr: 127.0.0.1:2024" > /etc/atlas-panel/config.yaml' &&
+sudo bash scripts/install.sh
+```
+
+The installer preserves this file, creates the atlas-panel system account, installs the binary in /usr/local/bin and starts the web panel and its root helper. It keeps panel data under /var/lib/atlas-panel.
+
+## 5. Verify the installation
+
+```sh
+systemctl is-active atlas-panel
+systemctl is-active atlas-panel-helper
+sudo ss -ltn 'sport = :2024'
+sudo curl -fsS --noproxy '*' --cacert /var/lib/atlas-panel/tls/cert.pem https://127.0.0.1:2024/api/health
+```
+
+Both services should report **active**. Check for **127.0.0.1:2024** and **{"status":"ok"}**. The health endpoint checks the web panel. Test a file operation separately to check the workspace. Print the server certificate fingerprint.
+
+```sh
+sudo openssl x509 -in /var/lib/atlas-panel/tls/cert.pem -noout -fingerprint -sha256
+```
+
+## 6. Create the first administrator
+
+Open **https://127.0.0.1:12024** in your computer’s browser. For the default self-signed certificate, inspect its SHA-256 fingerprint in the browser and compare it with the SSH output before accepting the certificate. Stop if you cannot verify a match. Read the one-time setup code privately.
+
+```sh
+sudo cat /run/atlas-panel-setup/setup.token
+```
+
+Enter the code within 15 minutes. Choose a username of at least 3 characters and a unique password of at least 12 characters. Create the superuser. Never share the code or include it in screenshots. Use separate accounts because temporary root mode applies across sessions of the same account.
+
+## 7. Try it and reconnect
+
+Check CPU and memory. In Files, copy a disposable text file, find the copy in the activity log and preview Undo. Confirm that only the copy disappears and the original remains. Never test by stopping SSH. To disconnect, sign out and exit SSH. To reconnect, repeat step 1 and open the same local URL. Atlas keeps running on the VM.
+
+## Troubleshooting
+
+```sh
+sudo systemctl status atlas-panel atlas-panel-helper --no-pager
+sudo journalctl -u atlas-panel -u atlas-panel-helper -b -n 50 --no-pager
+```
+
+| Symptom | Next step |
+| --- | --- |
+| Local URL unreachable | Keep SSH open. If local port 12024 is busy, change only that port in the tunnel and browser. For a remote conflict on 2024, identify the listener before installing. |
+| Code expired | Only if setup is unfinished, run `sudo systemctl restart atlas-panel` and read the new code. After setup, sign in with your account. |
+| Dashboard loads but Files fails | Check the helper, the VM kernel’s Landlock support and the account workspace. Keep isolation enabled. |
+| Repeated restarts | Diagnose the first error in the journal. Both units limit starts to 10 per 30 seconds. After fixing the cause, wait for the interval to pass and start both units. |
+
+Redact credentials and personal information before sharing logs. To undo the entire test installation, restore the VM snapshot taken before step 1. This discards changes made since the snapshot.
+
+## Build from source instead of downloading
+
+On the target VM, use a clean checkout of the intended revision with Go 1.26.12 or newer. From the repository root, replace step 3 with these commands, then continue at step 4.
+
+```sh
+go version
+bash scripts/build.sh
+```
+
+## Upgrade and recovery
+
+For a package upgrade, verify and extract the new package as in step 3 using its version and URL. From its extracted directory, stop both units and save the old panel data, configuration, executable and units before installing. Back up Linux home directories separately. A VM snapshot also preserves account mappings. Protect backups as secrets. A full restore to a blank host is still under evaluation.
+
+```sh
+sudo systemctl stop atlas-panel-helper atlas-panel &&
+sudo tar -czf "/root/atlas-panel-$(date +%Y%m%d-%H%M%S).tar.gz" \
+  -C / var/lib/atlas-panel etc/atlas-panel usr/local/bin/atlas-panel \
+  etc/systemd/system/atlas-panel.service etc/systemd/system/atlas-panel-helper.service &&
+sudo bash scripts/install.sh
+```
+
+Repeat step 5. For a custom certificate or address, use the matching CA and URL. To recover a lost administrator account, see [account recovery (Turkish)](../KURULUM.md#süper-kullanıcıyı-kurtarma). The rescue operation resets credentials and disables TOTP.
+
+[Configuration](../config.example.yaml) · [Security](../SECURITY.md) · [Back to Atlas](../README.md)

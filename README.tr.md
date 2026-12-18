@@ -2,7 +2,7 @@
 
 **Linux sunucunu tarayıcıdan yönet. Desteklenen değişiklikleri doğrudan işlem geçmişinden geri al.**
 
-[Hızlı kurulum](#atlası-dene) · [Teknik ayrıntılar](#teknik-ayrıntılar) · [Mimari](docs/engineering-map.md) · [Önizleme sürümünü indir](https://github.com/s222-5/atlas-panel/releases/tag/v0.1.0-preview.1) · [English](README.md)
+[Kurulum](KURULUM.md) · [Karşılaştırma](#hangi-panel-hangi-iş-için) · [Teknik ayrıntılar](#teknik-ayrıntılar) · [Mimari](docs/engineering-map.md) · [English](README.md)
 
 Atlas, tek bir Linux sunucusunda çalışan bir web paneli. Kaynak kullanımını izleyebilir, systemd servislerini yönetebilir, dosyaları düzenleyebilir ve terminal açabilirsin.
 
@@ -20,6 +20,27 @@ Geri alma yalnızca desteklenen panel işlemlerini kapsar. Terminal komutların�
 
 [22 saniyelik servis demosunu izle](docs/media/atlas-demo-tr.mp4?raw=true)
 
+## Hangi panel hangi iş için?
+
+| İhtiyacın | Nereden başlamalı? |
+| --- | --- |
+| Birden fazla sunucuyu yönetmek ve servis günlüklerini incelemek | **Cockpit** çoklu sunucu özelliği açıksa [SSH ile birden fazla sunucuya](https://docs.cockpit-project.org/cockpit-guide/latest/guide/multi-host.html) bağlanabilir. [systemd günlüklerini](https://docs.cockpit-project.org/cockpit-guide/latest/guide/feature-journal.html) doğrudan gösterir. Atlas tek sunucuyu yönetir. |
+| Bir yöneticinin yaptığı değişiklikleri araştırmak | **[Webmin](https://webmin.com/docs/modules/webmin-actions-log/)** işlem kayıtlarını kullanıcı, modül ve tarihe göre süzer. Dosya değişikliklerini ayrıntılı görmek için önceden kayıt açmak gerekir. |
+| Uygulama kurmak, yedeklemek ve geri yüklemek | **[1Panel](https://1panel.pro/docs/v2/user_manual/appstore/installed/)** kurulu uygulamaları yönetir ve uygulama yedeklerini geri yükler. |
+| Tek bir işlemi bulup geri almak | **Atlas** desteklenen servis ve dosya işlemlerini geçmiş kaydına bağlar. Örneğin bir kopyayı geri alırken sonradan yapılan düzenlemeyi fark ederse varsayılan olarak silmeyi durdurur. |
+
+## Atlas’ı dene
+
+[Adım adım kurulum ve sorun giderme](KURULUM.md) · [Hazır paketi indir](https://github.com/s222-5/atlas-panel/releases/tag/v0.1.0-preview.1)
+
+Özel ağda veya VPN arkasında **x86-64 Linux, systemd ve Landlock ABI 3+** kullanan boş bir test sanal makinesi seç. Hazır paket için Go gerekmez. Bu önizlemeyi üretim verileriyle kullanma.
+
+1. Bilgisayarından SSH ile bağlan ve paketin SHA-256 değerini doğrula.
+2. Paneli ilk açılıştan önce yalnızca sunucudan erişilecek şekilde ayarla ve kurucuyu çalıştır.
+3. SSH tüneli üzerinden sertifikayı doğrula. Tek kullanımlık kodla 15 dakika içinde ilk hesabı oluştur.
+
+Her kullanıcıya ayrı hesap aç. Root modu aynı hesabın diğer oturumlarında da geçerlidir.
+
 ## Teknik ayrıntılar
 
 | Bileşen | Nasıl çalışır? |
@@ -29,41 +50,6 @@ Geri alma yalnızca desteklenen panel işlemlerini kapsar. Terminal komutların�
 | [Hesapların ayrılması](docs/engineering-map.md#identity-and-privileges) | Root modu açıkken bile dosya işlemleri ve terminal, hesaba bağlı Linux kullanıcısının yetkileriyle çalışır. Landlock, dosya işlemlerini yürüten süreci sınırlar. Bu kısıtlama terminale uygulanmaz. |
 
 [Yapılandırma](config.example.yaml) · [API ve veri saklama rehberi](docs/development.tr.md) · [Testler ve doğrulama](docs/VERIFICATION.md)
-
-## Atlas’ı dene
-
-Özel ağ veya VPN üzerinden eriştiğin, systemd kullanan bir **x86-64 Linux test sanal makinesi** seç. Dosya çalışma alanları için Landlock ABI 3 veya üzeri gerekir. Üretim verilerini kullanma. Root modu aynı hesabın diğer oturumlarında da geçerli olduğu için her kullanıcıya ayrı hesap aç.
-
-1. [Sürüm sayfasındaki Assets bölümünden](https://github.com/s222-5/atlas-panel/releases/tag/v0.1.0-preview.1) **linux-amd64.tar.gz** ile biten paketi ve **.sha256** dosyasını indir. Paket uygulamayı ve kurulum betiğini içerir. Go kurman gerekmez.
-2. İki dosyanın bulunduğu dizinde şu komutları çalıştır.
-
-```sh
-pkg=atlas-panel-0.1.0-preview.1-linux-amd64
-sha256sum -c "$pkg.tar.gz.sha256" &&
-tar -xzf "$pkg.tar.gz" &&
-cd "$pkg" &&
-sudo bash scripts/install.sh
-```
-
-Kurulum betiği `atlas-panel` sistem hesabını oluşturur, paneli ve yetkili yardımcı süreci başlatır. İlk yönetici hesabı için tek kullanımlık kodu yalnızca senin görebildiğin bir terminalde oku.
-
-```sh
-sudo cat /run/atlas-panel-setup/setup.token
-```
-
-`https://<sunucu-ip>:2024` adresini aç ve kodu 15 dakika içinde gir. Atlas varsayılan olarak kendinden imzalı sertifika kullanır. Kurulum bitmeden kodun süresi dolarsa `sudo systemctl restart atlas-panel` komutunu çalıştırıp yeni kodu oku.
-
-<details>
-<summary>Kaynak koddan derleme</summary>
-
-Go 1.26.12 veya üzeriyle sanal makinede depo kökünden çalıştır. Ardından yukarıdaki ilk yönetici adımlarını izle.
-
-```sh
-scripts/build.sh
-sudo scripts/install.sh
-```
-
-</details>
 
 ## Geri bildirim ve geliştirme
 

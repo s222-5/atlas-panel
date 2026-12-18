@@ -1,57 +1,117 @@
-# Atlas Panel kurulum ve bakım kılavuzu
+# Linux sanal makinesine Atlas Panel kurulumu
 
-## Gereksinimler
+**v0.1.0-preview.1 · Linux x86-64 · systemd**. Özel ağda veya VPN üzerinden erişilen boş bir test sanal makinesi kullan. Kurulumdan önce sanal makinenin anlık görüntüsünü al. Gerçek verilerini ve parolalarını kullanma. Atlas Linux sunucuda çalışır. Tarayıcıyı Mac, Windows veya Linux bilgisayarında açabilirsin.
 
-| Gereksinim | Açıklama |
-| --- | --- |
-| Sistem | Linux ve systemd |
-| Dosya çalışma alanları | Landlock ABI 3 veya üzeri |
-| Derleme | Go 1.26.12 veya üzeri. Önceden derlenmiş ikiliyle sunucuda Go gerekmez. |
-| Ağ | Panel için varsayılan HTTPS adresi `:2024`. SSH, uzaktan kurulum için kullanılabilir. |
+## 1. Bilgisayarından sunucuya bağlan
 
-Panel tek bir sunucuyu yönetir. HTTPS erişimini sunucunun özel ağı veya VPN üzerinden sağlayın.
-
-## Kurulum
-
-Depo kökünden çalıştırın. Derleme adımı güncel kaynaktan yeni bir ikili üretir.
+SSH erişimi olan bir sanal makine ve sudo yetkili bir kullanıcı gerekir. Bilgisayarının terminalinde admin yerine SSH kullanıcı adını, örnek IP yerine sanal makinenin özel IP adresini yaz. İlk bağlantıda SSH sunucu anahtarını sanal makine konsolundan doğrula.
 
 ```sh
-scripts/build.sh
-sudo scripts/install.sh
+ssh -o ExitOnForwardFailure=yes -L 127.0.0.1:12024:127.0.0.1:2024 admin@192.168.56.10
 ```
 
-Kurulum betiği `atlas-panel` sistem kullanıcısını oluşturur, ikiliyi `/usr/local/bin/atlas-panel` altına kurar ve iki systemd servisini etkinleştirip başlatır. Yapılandırma yoksa örneği `/etc/atlas-panel/config.yaml` olarak kopyalar. Veriler `/var/lib/atlas-panel` altında tutulur.
+Oturumu açık tut. Bilgisayarındaki 12024 numaralı bağlantı noktası, SSH üzerinden sunucudaki 2024 numaralı bağlantı noktasına yönlendirilir. Sonraki komutları bu SSH oturumunda çalıştır. İki portu da internete açmana gerek yok.
 
-### Önceden derlenmiş ikiliyle kurulum
-
-Aşağıdaki örnek x86-64 Linux içindir. ARM64 sunucuda `GOARCH=arm64` ve uygun çıktı adını kullanın.
+## 2. Sunucuyu kontrol et
 
 ```sh
-mkdir -p dist
-GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath \
-  -o dist/atlas-panel-linux-amd64 ./cmd/atlas-panel
+uname -m
+ps -p 1 -o comm=
+sudo -v
+sudo ss -ltn 'sport = :2024'
+command -v bash curl tar sha256sum openssl
 ```
 
-Sunucuya ikiliyi, `scripts/install.sh` dosyasını, `systemd/` dizinini ve `config.example.yaml` dosyasını aynı dizin yapısıyla aktarın. Sunucudaki bu dizinden çalıştırın.
+İlk iki sonuç **x86_64** ve **systemd** olmalı. 2024 portunda dinleyen bir süreç olmamalı. Her araç için bir yol görünmeli. Eksik araçları dağıtımının paket yöneticisiyle kur. Kurucu ayrıca standart Linux hesap yönetimi araçlarını kullanır. Dosya çalışma alanları için konuk çekirdekte **Landlock ABI 3 veya üzeri** etkin olmalı. Bu komutlar Landlock desteğini sınamaz. Atlas zaten kuruluysa aşağıdaki güncelleme bölümüne geç.
+
+## 3. Paketi indir ve doğrula
+
+[Sürüm paketinde](https://github.com/s222-5/atlas-panel/releases/tag/v0.1.0-preview.1) uygulama ve kurucu bulunur. Go kurman gerekmez. Sunucunun internet erişimi yoksa arşivi ve eşleşen doğrulama dosyasını SSH ile aktar. İki dosyanın bulunduğu dizinde aşağıdaki pkg değişkenini tanımlayıp sha256sum satırından devam et.
 
 ```sh
-sudo env BIN="$PWD/dist/atlas-panel-linux-amd64" scripts/install.sh
+pkg=atlas-panel-0.1.0-preview.1-linux-amd64
+url=https://github.com/s222-5/atlas-panel/releases/download/v0.1.0-preview.1
+work=$(mktemp -d) &&
+cd "$work" &&
+curl -fLSsO "$url/$pkg.tar.gz" &&
+curl -fLSsO "$url/$pkg.tar.gz.sha256" &&
+sha256sum -c "$pkg.tar.gz.sha256" &&
+tar -xzf "$pkg.tar.gz" &&
+cd "$pkg" &&
+./dist/atlas-panel version
 ```
 
-## İlk giriş
+**OK** ve **atlas-panel 0.1.0-preview.1** çıktılarını görmelisin. Hata veya uyuşmazlık varsa devam etme. Sağlama toplamı dosya bozulmasını saptar, yayıncının kimliğini doğrulamaz. Açılan dizinde kal.
+
+## 4. SSH üzerinden erişim için kur
+
+Varsayılan ayar tüm ağ arayüzlerini dinler. **İlk açılıştan önce** erişimi sunucunun kendisiyle sınırla. Komut mevcut config.yaml dosyasının üzerine yazmaz. Durursa devam etmeden önce mevcut kurulumu incele.
 
 ```sh
-sudo systemctl status atlas-panel atlas-panel-helper
+sudo install -d -m 0755 /etc/atlas-panel &&
+sudo bash -C -c 'echo "listen_addr: 127.0.0.1:2024" > /etc/atlas-panel/config.yaml' &&
+sudo bash scripts/install.sh
+```
+
+Kurucu bu ayarı korur, atlas-panel sistem hesabını oluşturur, uygulamayı /usr/local/bin altına yerleştirir ve web paneliyle root yetkili yardımcı süreci başlatır. Panel verileri /var/lib/atlas-panel altında tutulur.
+
+## 5. Kurulumu doğrula
+
+```sh
+systemctl is-active atlas-panel
+systemctl is-active atlas-panel-helper
+sudo ss -ltn 'sport = :2024'
+sudo curl -fsS --noproxy '*' --cacert /var/lib/atlas-panel/tls/cert.pem https://127.0.0.1:2024/api/health
+```
+
+İki servis de **active** olmalı. **127.0.0.1:2024** ve **{"status":"ok"}** sonuçlarını kontrol et. Sağlık sorgusu web panelini sınar. Çalışma alanını ayrıca dosya işlemiyle dene. Sunucu sertifikasının parmak izini görüntüle.
+
+```sh
+sudo openssl x509 -in /var/lib/atlas-panel/tls/cert.pem -noout -fingerprint -sha256
+```
+
+## 6. İlk yönetici hesabını oluştur
+
+Bilgisayarındaki tarayıcıda **https://127.0.0.1:12024** adresini aç. Varsayılan sertifika kendinden imzalıdır. Kabul etmeden önce tarayıcıdaki sertifikanın SHA-256 parmak izini SSH çıktısıyla karşılaştır. Eşleşmeyi doğrulayamıyorsan dur. Tek kullanımlık kurulum kodunu özel bir terminalde oku.
+
+```sh
 sudo cat /run/atlas-panel-setup/setup.token
 ```
 
-Kodu özel bir terminalde okuyun. Kod 15 dakika geçerlidir ve kullanıldığında silinir. Kurulum yarım kaldıysa `sudo systemctl restart atlas-panel` ile yeni kod alın.
+Kodu 15 dakika içinde gir. En az 3 karakterli bir kullanıcı adı ve en az 12 karakterli benzersiz bir parola seç. Süper kullanıcıyı oluştur. Kodu paylaşma veya ekran görüntüsüne ekleme. Geçici root modu aynı hesabın diğer oturumlarında da geçerli olduğu için her kullanıcıya ayrı hesap aç.
 
-`https://<SUNUCU_ADRESI>:2024` adresini açın. İlk süper kullanıcıyı oluşturmak için bu dosyadaki tek kullanımlık kurulum kodunu, bir kullanıcı adı ve parola girin. Panel, özel bir TLS sertifikası ve anahtarı verilmediyse kendinden imzalı bir sertifika üretir.
+## 7. İlk deneme ve tekrar bağlanma
+
+CPU ve bellek değerlerine bak. Dosyalar bölümünde önemsiz bir metin dosyasını kopyala. İşlem geçmişinden kopyalama kaydını bul ve Geri Al önizlemesini aç. Onaydan sonra yalnızca kopyanın silindiğini kontrol et. Deneme için SSH servisini durdurma. Çıkış yaptıktan sonra SSH oturumunu kapat. Tekrar bağlanmak için 1. adımı tekrarla ve aynı yerel adresi aç. Atlas sunucuda çalışmaya devam eder.
+
+## Sorun giderme
+
+```sh
+sudo systemctl status atlas-panel atlas-panel-helper --no-pager
+sudo journalctl -u atlas-panel -u atlas-panel-helper -b -n 50 --no-pager
+```
+
+| Belirti | Ne yapmalı? |
+| --- | --- |
+| Yerel adres açılmıyor | SSH oturumunu açık tut. Bilgisayarda 12024 doluysa tünelde ve tarayıcıda yalnızca bu portu değiştir. Sunucuda 2024 doluysa kurulumu durdur ve hangi uygulamanın kullandığını bul. |
+| Kodun süresi doldu | Yalnızca ilk kurulum tamamlanmadıysa `sudo systemctl restart atlas-panel` çalıştır ve yeni kodu oku. Hesap oluşturulduysa kullanıcı adı ve parolanla giriş yap. |
+| Panel açılıyor ama dosyalar açılmıyor | Yardımcı süreci, konuk çekirdeğin Landlock desteğini ve kullanıcı çalışma alanını kontrol et. Yalıtımı devre dışı bırakma. |
+| Servis sürekli yeniden başlıyor | Günlükteki ilk hatayı incele. Aşağıdaki servisleri yeniden başlatma bölümüne bak. |
+
+Günlükleri paylaşmadan önce kişisel bilgileri ve gizli değerleri çıkar. Deneme kurulumunu tamamen geri almak için kurulumdan önceki sanal makine görüntüsüne dön. Görüntü alındıktan sonraki değişiklikler kaybolur.
+
+## Kaynaktan derleme
+
+Hazır paket yerine seçtiğin sürümün temiz kaynak kodunu kullanabilirsin. Hedef Linux makinesinde Go 1.26.12 veya üzeri gerekir. Depo kökünden 3. adım yerine şu komutları çalıştır, ardından 4. adıma geç.
+
+```sh
+go version
+bash scripts/build.sh
+```
 
 ## Yapılandırma
 
-Kurulumda kullanılan dosya [config.example.yaml](config.example.yaml) örneğine dayanır. Linux, sırasıyla `/etc/atlas-panel/config.yaml`, `/etc/atlas-panel/config.yml`, `./config.yaml` ve `./config.yml` dosyalarını arar ve ilk mevcut dosyayı yükler. Boş olmayan `ATLAS_*` ortam değişkenleri dosyadaki değerleri geçersiz kılar. Yorumları ayrı satıra yazın.
+Bu rehberde yalnızca `listen_addr` değeri `127.0.0.1:2024` olarak ayarlandı. Aşağıdaki tablo standart değerleri gösterir. Tam yapılandırma dosyası [config.example.yaml](config.example.yaml) örneğine dayanır. Linux, sırasıyla `/etc/atlas-panel/config.yaml`, `/etc/atlas-panel/config.yml`, `./config.yaml` ve `./config.yml` dosyalarını arar ve ilk mevcut dosyayı yükler. Boş olmayan `ATLAS_*` ortam değişkenleri dosyadaki değerleri geçersiz kılar. Yorumları ayrı satıra yazın.
 
 | Dosya anahtarı | Ortam değişkeni | Standart kurulum |
 | --- | --- | --- |
@@ -70,19 +130,19 @@ Veri veya soket yolunu değiştirirken iki systemd birimindeki ortam değerlerin
 
 ## Güncelleme
 
-Yeni ikiliyi [kurulum adımlarındaki](#kurulum) komutlarla derleyin veya sunucuya aktarın. Servisleri durdurduktan sonra veri ve yapılandırmayı yedekleyin. Önceki sürüme dönmeniz gerekirse eski ikiliyi ve aynı yedekteki verileri birlikte kullanabilirsiniz.
+Yeni paketin adresini ve sürümünü kullanarak 3. adımdaki doğrulamayı ve arşiv açma işlemini tekrarla. Kullanıcıların Linux ev dizinlerini ayrıca yedekle. Hesap eşlemelerini korumak için sanal makinenin anlık görüntüsünü de al. Yedeklerde gizli bilgiler bulunur. Boş sunucuya tam geri yükleme henüz doğrulanmadı.
+
+Yeni paketin açıldığı dizinde aşağıdaki komutlar iki servisi durdurur, eski panel verilerini, yapılandırmayı, çalıştırılabilir dosyayı ve servis tanımlarını yedekler. Yedekleme başarılıysa kurulumu başlatır.
 
 ```sh
-sudo systemctl stop atlas-panel-helper atlas-panel
+sudo systemctl stop atlas-panel-helper atlas-panel &&
 sudo tar -czf "/root/atlas-panel-$(date +%Y%m%d-%H%M%S).tar.gz" \
-  -C / var/lib/atlas-panel etc/atlas-panel usr/local/bin/atlas-panel
-sudo env BIN="$PWD/dist/atlas-panel-linux-amd64" scripts/install.sh
-systemctl is-active atlas-panel
-systemctl is-active atlas-panel-helper
-curl --fail --silent --show-error https://panel.example.net:2024/api/health
+  -C / var/lib/atlas-panel etc/atlas-panel usr/local/bin/atlas-panel \
+  etc/systemd/system/atlas-panel.service etc/systemd/system/atlas-panel-helper.service &&
+sudo bash scripts/install.sh
 ```
 
-`BIN` yolunu yeni ikiliye göre değiştirin. Sunucuda `scripts/build.sh` ile derlediyseniz `dist/atlas-panel` kullanın. Örnek alan adını sertifikanızla eşleşen sunucu adresiyle değiştirin. Kendinden imzalı sertifika kullanıyorsanız `curl --cacert` ile sertifika dosyasını belirtin. Çalışan panel `{"status":"ok"}` döndürür.
+5. adımdaki kontrolleri tekrarla. Özel adres veya sertifika kullanıyorsan URL ve sertifika yolunu buna göre değiştir.
 
 ## Süper kullanıcıyı kurtarma
 
