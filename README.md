@@ -28,7 +28,7 @@ Undo covers supported panel actions only. It cannot reverse shell commands. Keep
 | [Activity and recovery](docs/engineering-map.md#state-and-lifecycle) | SQLite stores hash-linked audit entries and undo metadata. Atlas stores file contents separately and links each undo entry to the original action. |
 | [Account isolation](docs/engineering-map.md#identity-and-privileges) | File workers and terminal shells run as the account’s Linux user, even in root mode. Landlock restricts the file worker. That restriction does not extend to the shell. |
 
-[Configuration](config.example.yaml) · [API and storage guide (Turkish)](ATLAS_DEVELOPER_AND_AI_GUIDE.md) · [Tests and verification](docs/VERIFICATION.md)
+[Configuration](config.example.yaml) · [API and storage guide (Turkish)](docs/development.tr.md) · [Tests and verification](docs/VERIFICATION.md)
 
 ## Try Atlas
 
@@ -69,6 +69,6 @@ sudo scripts/install.sh
 
 [Report a bug](https://github.com/s222-5/atlas-panel/issues/new?template=bug_report.yml) in English or Turkish with your Atlas version, Linux distribution and steps to reproduce. [Report security issues privately](SECURITY.md).
 
-[Installation and recovery (Turkish)](KURULUM.md) · [Contributing](CONTRIBUTING.md) · [AI coding guides](AGENTS.md#task-guides)
+[Installation and recovery (Turkish)](KURULUM.md) · [Contributing](CONTRIBUTING.md) · [Documentation](docs/README.md)
 
 [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)

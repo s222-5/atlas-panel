@@ -1,6 +1,6 @@
 # Starter tasks
 
-Check [open issues](https://github.com/s222-5/atlas-panel/issues) and [pull requests](https://github.com/s222-5/atlas-panel/pulls) before starting. The previous font, undo-focus and copy-undo defect drafts are addressed by the preparation work in [PR #8](https://github.com/s222-5/atlas-panel/pull/8); do not duplicate them. These are task suggestions, not claims that someone has accepted the work.
+Check [open issues](https://github.com/s222-5/atlas-panel/issues) and [pull requests](https://github.com/s222-5/atlas-panel/pulls) before starting. These examples illustrate how to scope and verify a contribution. Check whether the task is still needed.
 
 ## Reproduce the installation guide on a disposable Linux VM
 

@@ -28,7 +28,7 @@ Geri alma yalnızca desteklenen panel işlemlerini kapsar. Terminal komutların�
 | [İşlem geçmişi ve geri alma](docs/engineering-map.md#state-and-lifecycle) | Atlas, özet değerleriyle birbirine bağlanan işlem kayıtlarını ve geri alma bilgilerini SQLite’ta tutar. Dosya içeriklerini ayrı saklar. Her geri alma kaydı, ilgili işleme bağlıdır. |
 | [Hesapların ayrılması](docs/engineering-map.md#identity-and-privileges) | Root modu açıkken bile dosya işlemleri ve terminal, hesaba bağlı Linux kullanıcısının yetkileriyle çalışır. Landlock, dosya işlemlerini yürüten süreci sınırlar. Bu kısıtlama terminale uygulanmaz. |
 
-[Yapılandırma](config.example.yaml) · [API ve veri saklama rehberi](ATLAS_DEVELOPER_AND_AI_GUIDE.md) · [Testler ve doğrulama](docs/VERIFICATION.md)
+[Yapılandırma](config.example.yaml) · [API ve veri saklama rehberi](docs/development.tr.md) · [Testler ve doğrulama](docs/VERIFICATION.md)
 
 ## Atlas’ı dene
 
@@ -69,6 +69,6 @@ sudo scripts/install.sh
 
 [Hata bildirirken](https://github.com/s222-5/atlas-panel/issues/new?template=bug_report.yml) Atlas sürümünü, Linux dağıtımını ve hatayı tekrarlama adımlarını yaz. Türkçe veya İngilizce yazabilirsin. [Güvenlik sorunlarını özel olarak bildir](SECURITY.md).
 
-[Kurulum ve kurtarma](KURULUM.md) · [Katkı rehberi](CONTRIBUTING.md) · [Yapay zekâ ile geliştirme](AGENTS.md#task-guides)
+[Kurulum ve kurtarma](KURULUM.md) · [Katkı rehberi](CONTRIBUTING.md) · [Tüm belgeler](docs/README.md)
 
 [MIT lisansı](LICENSE) · [Üçüncü taraf bildirimleri](THIRD_PARTY_NOTICES.md)

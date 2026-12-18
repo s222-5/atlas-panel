@@ -1,6 +1,6 @@
 # Atlas Panel engineering map
 
-Use this map to find the runtime path and its tests. The [developer guide](../ATLAS_DEVELOPER_AND_AI_GUIDE.md) has API fields, configuration and UI details. The source files linked below define the current contracts.
+Use this map to find the runtime path and its tests. The [developer guide (Turkish)](development.tr.md) has API fields, configuration and UI details. The source files linked below define the current contracts.
 
 ```mermaid
 flowchart LR

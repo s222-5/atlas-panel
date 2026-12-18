@@ -1,3 +1,3 @@
-# Atlas Panel contributor instructions
+# Atlas Panel
 
-Read [AGENTS.md](AGENTS.md) for shared rules and [task guides](AGENTS.md#task-guides). Follow the [engineering map](docs/engineering-map.md) to the relevant implementation and tests. If the client does not load project skills automatically, open the linked Markdown files directly.
+Follow [AGENTS.md](AGENTS.md) for repository rules and verification. Open the relevant [task guide](AGENTS.md#task-guides) as Markdown if your client does not load it automatically.
