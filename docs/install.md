@@ -6,11 +6,22 @@
 
 ## 1. Connect from your computer
 
-Use a VM with SSH access and a user who can run sudo. In your computer’s terminal, replace admin and the example private IP with your SSH user and VM address. Verify the SSH host key against the VM console on first use.
+**On the VM**, sign in with a Linux account that can use sudo. SSH access must be enabled. Run these commands in the VM terminal to find your username and IP addresses.
 
 ```sh
-ssh -o ExitOnForwardFailure=yes -L 127.0.0.1:12024:127.0.0.1:2024 admin@192.168.56.10
+whoami
+hostname -I
 ```
+
+**On your own computer**, open a new terminal. Replace `USERNAME` with the output of `whoami` and `SERVER_IP` with the VM’s private IP address reachable from your computer. Keep the `@` between them. For example, if your username is `deniz` and the address is `192.168.56.10`, the command ends in `deniz@192.168.56.10`.
+
+```sh
+ssh -o ExitOnForwardFailure=yes -L 127.0.0.1:12024:127.0.0.1:2024 USERNAME@SERVER_IP
+```
+
+1. If asked to confirm the host on first connection, verify the SSH host key fingerprint against the VM console. If it matches, type `yes` and press Enter.
+2. **At the `password:` prompt, type the password for your Linux account on the VM and press Enter.** No characters or asterisks appear as you type. SSH key authentication may skip the account password prompt.
+3. When the shell opens, run `whoami` and `hostname`. Check that the username and machine name match the intended server.
 
 Keep this session open. It forwards port 12024 on your computer to port 2024 inside the VM. Run the remaining commands in this SSH session. No public firewall rule for either port is needed.
 

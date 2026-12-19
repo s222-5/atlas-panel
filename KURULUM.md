@@ -6,11 +6,22 @@
 
 ## 1. Bilgisayarından sunucuya bağlan
 
-SSH erişimi olan bir sanal makine ve sudo yetkili bir kullanıcı gerekir. Bilgisayarının terminalinde admin yerine SSH kullanıcı adını, örnek IP yerine sanal makinenin özel IP adresini yaz. İlk bağlantıda SSH sunucu anahtarını sanal makine konsolundan doğrula.
+**Sanal makinede** sudo yetkisi olan Linux hesabınla oturum aç. SSH erişimi etkin olmalı. Kullanıcı adını ve IP adresini öğrenmek için sanal makinenin terminalinde çalıştır.
 
 ```sh
-ssh -o ExitOnForwardFailure=yes -L 127.0.0.1:12024:127.0.0.1:2024 admin@192.168.56.10
+whoami
+hostname -I
 ```
+
+**Kendi bilgisayarında** yeni bir terminal aç. Aşağıdaki komutta `KULLANICI_ADI` yerine `whoami` çıktısını, `SUNUCU_IP` yerine sanal makinenin bilgisayarından erişebildiğin özel IP adresini yaz. Aradaki `@` işaretini koru. Örneğin kullanıcı adın `deniz` ve adresin `192.168.56.10` ise komutun sonu `deniz@192.168.56.10` olur.
+
+```sh
+ssh -o ExitOnForwardFailure=yes -L 127.0.0.1:12024:127.0.0.1:2024 KULLANICI_ADI@SUNUCU_IP
+```
+
+1. İlk bağlantıda onay istenirse SSH anahtarının parmak izini sanal makine konsolundan doğrula. Eşleşiyorsa `yes` yazıp Enter’a bas.
+2. **`password:` yazısını görürsen sanal makinedeki Linux hesabının parolasını gir ve Enter’a bas.** Yazarken ekranda harf veya yıldız görünmemesi normaldir. SSH anahtarı kullanıyorsan hesap parolası sorulmayabilir.
+3. Komut satırı açılınca `whoami` ve `hostname` çalıştır. Kullanıcı ve makine adının hedef sunucuyla eşleştiğini kontrol et.
 
 Oturumu açık tut. Bilgisayarındaki 12024 numaralı bağlantı noktası, SSH üzerinden sunucudaki 2024 numaralı bağlantı noktasına yönlendirilir. Sonraki komutları bu SSH oturumunda çalıştır. İki portu da internete açmana gerek yok.
 
