@@ -52,7 +52,11 @@ systemctl is-active atlas-panel atlas-panel-helper
 
 ## 3. Paketi indir ve doğrula
 
-[Sürüm paketinde](https://github.com/s222-5/atlas-panel/releases/tag/v0.1.0-preview.1) uygulama ve kurucu bulunur. Go kurman gerekmez. Sunucunun internet erişimi yoksa arşivi ve eşleşen doğrulama dosyasını SSH ile aktar. İki dosyanın bulunduğu dizinde aşağıdaki pkg değişkenini tanımlayıp sha256sum satırından devam et.
+[Sürüm paketinde](https://github.com/s222-5/atlas-panel/releases/tag/v0.1.0-preview.1) uygulama ve kurucu bulunur. Go kurman gerekmez. Sunucu GitHub’a erişebiliyorsa **3A** yolunu kullan. Bağlantı kurulamıyorsa (örneğin `curl: (7)`) **3B** yolunu kullan. İki yöntemden biri yeterli.
+
+### 3A. Sunucudan doğrudan indir
+
+SSH oturumunda çalıştır. Başarılıysa 3B’yi atla ve aşağıdaki doğrulama sonucuna bak.
 
 ```sh
 pkg=atlas-panel-0.1.0-preview.1-linux-amd64
@@ -66,6 +70,41 @@ tar -xzf "$pkg.tar.gz" &&
 cd "$pkg" &&
 ./dist/atlas-panel version
 ```
+
+### 3B. Bilgisayarından SSH ile aktar
+
+**1. Sunucudaki açık SSH oturumunda** boş bir dizin oluştur. Ekrana yazılan yolu kopyala ve oturumu açık tut.
+
+```sh
+work=$(mktemp -d) && cd "$work" && pwd
+```
+
+**2. Kendi bilgisayarının tarayıcısında** iki dosyayı da indir. Arşivi açmadan, dosya adlarını değiştirmeden aynı klasörde tut.
+
+- [atlas-panel-0.1.0-preview.1-linux-amd64.tar.gz](https://github.com/s222-5/atlas-panel/releases/download/v0.1.0-preview.1/atlas-panel-0.1.0-preview.1-linux-amd64.tar.gz)
+- [atlas-panel-0.1.0-preview.1-linux-amd64.tar.gz.sha256](https://github.com/s222-5/atlas-panel/releases/download/v0.1.0-preview.1/atlas-panel-0.1.0-preview.1-linux-amd64.tar.gz.sha256)
+
+**3. Mac veya Linux bilgisayarında yeni bir terminal sekmesi aç.** Aşağıdaki örnekte `KULLANICI_ADI@SUNUCU_IP` yerine SSH bağlantısında kullandığın hesabı ve adresi yaz. `/tmp/tmp.ABC1234567/` yerine 1. adımda kopyaladığın yolu sonuna `/` ekleyerek yaz. Dosyalar başka klasördeyse Downloads yolunu değiştir.
+
+```sh
+pkg=atlas-panel-0.1.0-preview.1-linux-amd64
+cd "$HOME/Downloads" &&
+scp "$pkg.tar.gz" "$pkg.tar.gz.sha256" KULLANICI_ADI@SUNUCU_IP:/tmp/tmp.ABC1234567/
+```
+
+Parola sorulursa sunucudaki Linux hesabının parolasını gir. Yazarken karakterler görünmez. İki dosyanın aktarımı da başarıyla tamamlanmadan devam etme.
+
+**4. İlk SSH sekmesine dön.** Geçici dizindeyken paketi doğrula ve aç.
+
+```sh
+pkg=atlas-panel-0.1.0-preview.1-linux-amd64
+sha256sum -c "$pkg.tar.gz.sha256" &&
+tar -xzf "$pkg.tar.gz" &&
+cd "$pkg" &&
+./dist/atlas-panel version
+```
+
+### Her iki yöntem için beklenen sonuç
 
 **OK** ve **atlas-panel 0.1.0-preview.1** çıktılarını görmelisin. Hata veya uyuşmazlık varsa devam etme. Sağlama toplamı dosya bozulmasını saptar, yayıncının kimliğini doğrulamaz. Açılan dizinde kal.
 

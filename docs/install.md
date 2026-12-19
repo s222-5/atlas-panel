@@ -52,7 +52,11 @@ Read the `Process` column. The second command reports the panel and helper state
 
 ## 3. Download and verify
 
-The [release package](https://github.com/s222-5/atlas-panel/releases/tag/v0.1.0-preview.1) contains the executable and installer. Go is optional. If the VM has no internet access, transfer the archive and matching checksum over SSH, set the same pkg variable and start at the checksum step in their directory.
+The [release package](https://github.com/s222-5/atlas-panel/releases/tag/v0.1.0-preview.1) contains the executable and installer. Go is optional. Use **3A** if the VM can reach GitHub. If the connection fails (for example, `curl: (7)`), use **3B**. Only one method is needed.
+
+### 3A. Download directly on the VM
+
+Run in the SSH session. On success, skip 3B and check the expected output below.
 
 ```sh
 pkg=atlas-panel-0.1.0-preview.1-linux-amd64
@@ -66,6 +70,41 @@ tar -xzf "$pkg.tar.gz" &&
 cd "$pkg" &&
 ./dist/atlas-panel version
 ```
+
+### 3B. Transfer from your computer over SSH
+
+**1. In the existing SSH session on the VM**, create an empty directory. Copy the printed path and leave this session open.
+
+```sh
+work=$(mktemp -d) && cd "$work" && pwd
+```
+
+**2. In your computer’s browser**, download both files into the same folder. Keep the original names and leave the archive compressed.
+
+- [atlas-panel-0.1.0-preview.1-linux-amd64.tar.gz](https://github.com/s222-5/atlas-panel/releases/download/v0.1.0-preview.1/atlas-panel-0.1.0-preview.1-linux-amd64.tar.gz)
+- [atlas-panel-0.1.0-preview.1-linux-amd64.tar.gz.sha256](https://github.com/s222-5/atlas-panel/releases/download/v0.1.0-preview.1/atlas-panel-0.1.0-preview.1-linux-amd64.tar.gz.sha256)
+
+**3. Open a new terminal tab on your Mac or Linux computer.** Replace `USERNAME@SERVER_IP` with your SSH login and address. Replace `/tmp/tmp.ABC1234567/` with the directory printed in step 1, including a trailing slash. Adjust the Downloads path if needed.
+
+```sh
+pkg=atlas-panel-0.1.0-preview.1-linux-amd64
+cd "$HOME/Downloads" &&
+scp "$pkg.tar.gz" "$pkg.tar.gz.sha256" USERNAME@SERVER_IP:/tmp/tmp.ABC1234567/
+```
+
+If prompted, enter your Linux account password on the VM. Characters stay hidden as you type. Wait for both files to transfer successfully before continuing.
+
+**4. Return to the original SSH tab.** Verify and extract the package in the temporary directory.
+
+```sh
+pkg=atlas-panel-0.1.0-preview.1-linux-amd64
+sha256sum -c "$pkg.tar.gz.sha256" &&
+tar -xzf "$pkg.tar.gz" &&
+cd "$pkg" &&
+./dist/atlas-panel version
+```
+
+### Expected output for both methods
 
 Look for **OK** and **atlas-panel 0.1.0-preview.1**. Stop on any error or mismatch. The checksum detects corruption. It cannot authenticate the publisher. Stay in the extracted directory.
 
