@@ -35,7 +35,20 @@ sudo ss -ltn 'sport = :2024'
 command -v bash curl tar sha256sum openssl
 ```
 
-Expect **x86_64**, **systemd**, no listener on 2024 and a path for every tool. Install missing utilities with your distribution’s package manager. The installer also uses standard Linux account management tools. File workspaces need **Landlock ABI 3+** enabled in the guest kernel. These commands do not test Landlock. If Atlas is already installed, follow the upgrade procedure below.
+Expect **x86_64**, **systemd**, no listener on 2024 and a path for every tool. Install missing utilities with your distribution’s package manager. The installer also uses standard Linux account management tools. File workspaces need **Landlock ABI 3+** enabled in the guest kernel. These commands do not test Landlock.
+
+**If port 2024 is busy** — A header alone means this check found no listener. If you see a `LISTEN` row, identify the process before step 3.
+
+```sh
+sudo ss -ltnp 'sport = :2024'
+systemctl is-active atlas-panel atlas-panel-helper
+```
+
+Read the `Process` column. The second command reports the panel and helper states, in that order.
+
+- If `atlas-panel` is listening, skip the fresh install. Check the installed version with `/usr/local/bin/atlas-panel version`. Follow the upgrade section only if you intend to upgrade. To test a fresh installation, choose a VM without Atlas.
+- If another process is listening, leave it running and use a test VM with port 2024 available.
+- `*:2024` indicates a wildcard listener. An SSH tunnel does not restrict access to an existing listener. The fresh installation in this guide listens only on `127.0.0.1:2024`.
 
 ## 3. Download and verify
 

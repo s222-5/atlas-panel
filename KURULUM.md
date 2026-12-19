@@ -35,7 +35,20 @@ sudo ss -ltn 'sport = :2024'
 command -v bash curl tar sha256sum openssl
 ```
 
-İlk iki sonuç **x86_64** ve **systemd** olmalı. 2024 portunda dinleyen bir süreç olmamalı. Her araç için bir yol görünmeli. Eksik araçları dağıtımının paket yöneticisiyle kur. Kurucu ayrıca standart Linux hesap yönetimi araçlarını kullanır. Dosya çalışma alanları için konuk çekirdekte **Landlock ABI 3 veya üzeri** etkin olmalı. Bu komutlar Landlock desteğini sınamaz. Atlas zaten kuruluysa aşağıdaki güncelleme bölümüne geç.
+İlk iki sonuç **x86_64** ve **systemd** olmalı. 2024 portunda dinleyen bir süreç olmamalı. Her araç için bir yol görünmeli. Eksik araçları dağıtımının paket yöneticisiyle kur. Kurucu ayrıca standart Linux hesap yönetimi araçlarını kullanır. Dosya çalışma alanları için konuk çekirdekte **Landlock ABI 3 veya üzeri** etkin olmalı. Bu komutlar Landlock desteğini sınamaz.
+
+**2024 portu doluysa** — Yalnızca sütun başlıkları görünüyorsa bu kontrolde dinleyici bulunmadı. Bir `LISTEN` satırı varsa 3. adıma geçmeden önce işlemi belirle.
+
+```sh
+sudo ss -ltnp 'sport = :2024'
+systemctl is-active atlas-panel atlas-panel-helper
+```
+
+Çıktıda `Process` sütununa bak. İkinci komut sırasıyla panelin ve yardımcı sürecin durumunu gösterir.
+
+- `atlas-panel` görünüyorsa zaten çalışan bir kurulum var. İlk kurulum adımlarını uygulama. Mevcut sürümü `/usr/local/bin/atlas-panel version` ile öğren. Yalnızca yükseltme yapmak istiyorsan güncelleme bölümünü izle. Sıfırdan denemek için Atlas kurulmamış bir sanal makine seç.
+- Başka bir süreç varsa onu durdurma. 2024 portu boş olan bir test makinesi kullan.
+- `*:2024` tüm arayüzlerde dinleme anlamına gelir. SSH tüneli mevcut dinleyicinin erişimini kısıtlamaz. Bu rehberdeki yeni kurulum yalnızca `127.0.0.1:2024` üzerinde dinler.
 
 ## 3. Paketi indir ve doğrula
 
